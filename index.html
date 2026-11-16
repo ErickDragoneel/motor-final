@@ -3,60 +3,70 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Banco de Provas - Escola Estadual</title>
+<title>Banco de Provas Brasil</title>
 <style>
-body{
-  font-family: Arial, sans-serif;
-  background: #f8fafc;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 100vh;
-  margin: 0;
-  padding: 20px;
-}
-.box{
-  background: white;
-  padding: 40px 32px;
-  border-radius: 20px;
-  box-shadow: 0 10px 40px rgba(0,0,0,0.08);
-  text-align: center;
-  max-width: 450px;
-  width: 100%;
-}
-h1{margin:0 0 8px 0;color:#0f172a}
-p{color:#64748b;margin:0 0 24px 0}
-a{
-  display: block;
-  padding: 16px;
-  margin: 12px 0;
-  border-radius: 12px;
-  text-decoration: none;
-  font-weight: 800;
-  font-size: 16px;
-  color: white;
-  transition: 0.2s;
-}
-a:hover{transform: scale(1.02);}
-.prof{background: #0f172a;}
-.aluno{background: #2563eb;}
-.concurso{background: #7c3aed;}
-.rodape{margin-top:24px;font-size:12px;color:#94a3b8}
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Arial,sans-serif}
+body{background:#f5f7fb;color:#0f172a}
+.header{background:#0f172a;color:white;padding:70px 20px;text-align:center}
+.header h1{font-size:44px;font-weight:900;letter-spacing:1px}
+.header h1 span.verde{color:#16a34a}
+.header h1 span.amarelo{color:#facc15}
+.header p{margin-top:15px;font-size:19px;opacity:.9;line-height:1.5}
+.badge{margin:25px auto 0;background:#1e293b;display:inline-block;padding:12px 24px;border-radius:30px;font-size:14px;border:1px solid #334155}
+.badge a{color:#facc15;text-decoration:none;font-weight:700}
+.cards{display:flex;gap:25px;justify-content:center;padding:40px 20px;flex-wrap:wrap;max-width:1200px;margin:-40px auto 0}
+.card{background:white;border-radius:18px;padding:32px;width:350px;box-shadow:0 12px 30px rgba(0,0,0,.08);text-align:left;transition:.2s}
+.card:hover{transform:translateY(-4px)}
+.btn{width:100%;padding:14px;background:#2563eb;color:white;border:none;border-radius:10px;margin-top:12px;cursor:pointer;font-weight:700;font-size:15px}
+.btn.outline{background:white;color:#2563eb;border:2px solid #2563eb}
+.vip{background:#0f172a;color:white;max-width:1100px;margin:40px auto;padding:40px;border-radius:18px;text-align:center}
+.vip input{padding:14px;width:300px;border-radius:8px;border:none;margin-right:10px}
+.footer{background:white;padding:40px 20px;text-align:center;color:#64748b;font-size:14px;border-top:1px solid #e2e8f0;margin-top:40px}
+.footer a{color:#2563eb;text-decoration:none;font-weight:600}
 </style>
 </head>
 <body>
-<div class="box">
-  <h1>📚 Banco de Provas</h1>
-  <p>Rede Estadual da Paraíba<br>Fundamental 1, Fundamental 2 e Ensino Médio<br>15 matérias - Prova Normal e Adaptada</p>
 
-  <a class="prof" href="/professor">👨‍🏫 Área do Professor</a>
-  <a class="aluno" href="/aluno">🧑‍🎓 Área do Aluno</a>
-  <a class="concurso" href="/concurso">🏛️ Área de Concurso</a>
-
-  <div class="rodape">
-    Sistema para apresentação - Versão com turma e tema aberto<br>
-    Prova com gabarito no final para edição com logo da escola
-  </div>
+<div class="header">
+<h1>BANCO DE <span class="verde">PROVAS</span> <span class="amarelo">BRASIL</span></h1>
+<p>A maior plataforma de provas do Brasil<br>Soluções completas para professores, alunos e concurseiros.</p>
+<div class="badge">📧 E-mail oficial: <a href="mailto:contato@bancodeprovasbrasil.com.br">contato@bancodeprovasbrasil.com.br</a></div>
 </div>
+
+<div class="cards">
+<div class="card">
+<h3>👨‍🏫 Sou Professor</h3>
+<p style="color:#64748b;margin:10px 0 20px">Crie provas em segundos</p>
+<button class="btn" onclick="location.href='/gerador'">📝 Gerar Prova de Escola</button>
+<button class="btn outline">📚 Avaliações Personalizadas</button>
+</div>
+<div class="card">
+<h3>🎓 Sou Aluno</h3>
+<p style="color:#64748b;margin:10px 0 20px">Estude com provas reais</p>
+<button class="btn" onclick="location.href='/gerador'">📝 Gerar Prova para Estudo</button>
+<button class="btn outline">🧠 Simulados Inteligentes</button>
+</div>
+<div class="card">
+<h3>🏛️ Concurso Público</h3>
+<p style="color:#64748b;margin:10px 0 20px">Questões de banca atualizadas</p>
+<button class="btn" onclick="location.href='/gerador'">⚖️ Gerar Prova de Concurso</button>
+<button class="btn outline">🔥 Questões de Banca</button>
+</div>
+</div>
+
+<div class="vip">
+<h2>🔐 Já tem Código VIP? <span style="background:#16a34a;padding:4px 10px;border-radius:20px;font-size:12px">BETA</span></h2>
+<p style="margin:10px 0 20px;opacity:.8">Desbloqueie todas as provas sem limites</p>
+<input placeholder="Digite seu código VIP">
+<button class="btn" style="width:auto;display:inline-block;padding:14px 30px">Desbloquear</button>
+</div>
+
+<div class="footer">
+<strong>Banco de Provas Brasil</strong> © 2026 - Todos os direitos reservados<br><br>
+📧 E-mail oficial: <a href="mailto:contato@bancodeprovasbrasil.com.br">contato@bancodeprovasbrasil.com.br</a><br>
+💬 Dúvidas? <a href="mailto:contato@bancodeprovasbrasil.com.br?subject=Dúvida sobre o Banco de Provas Brasil">Fale Conosco</a><br><br>
+<!-- PRÓXIMO ANO: Aluno de Faculdade Preparado - deixar comentado até 2027 -->
+</div>
+
 </body>
 </html>
