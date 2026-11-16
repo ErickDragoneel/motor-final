@@ -1,0 +1,72 @@
+import os
+import json
+from dotenv import load_dotenv
+from openai import OpenAI
+
+load_dotenv(override=True)
+client = OpenAI()
+
+def gerar_questao_enem(materia="português", nivel="3º ano", tema="verbo"):
+    prompt = f"""
+Você é um professor especialista em ENEM criando questões para {nivel}.
+
+MATÉRIA: {materia}
+TEMA: {tema}
+
+Crie 1 questão no PADRÃO ENEM com:
+1. TEXTO BASE longo (4-6 linhas) - pode ser crônica, notícia, tirinha descrita, poema
+2. Enunciado interpretativo que exija análise do texto
+3. 5 alternativas (A, B, C, D, E) bem elaboradas, apenas 1 correta
+4. Gabarito comentado explicando por que a correta está certa e as erradas erradas
+
+Tema focado: {tema} - explore conceito, uso, classificação.
+
+Retorne APENAS em JSON válido neste formato:
+{{
+  "pergunta": "TEXTO BASE + enunciado",
+  "alternativas": {{"A": "...", "B": "...", "C": "...", "D": "...", "E": "..."}},
+  "correta": "C",
+  "explicacao": "...",
+  "materia": "{materia}",
+  "tema": "{tema}",
+  "nivel": "{nivel}"
+}}
+"""
+
+    response = client.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0.8
+    )
+
+    conteudo = response.choices[0].message.content
+    
+    # Limpa markdown se vier com ```json
+    conteudo = conteudo.replace("```json", "").replace("```", "").strip()
+    
+    return json.loads(conteudo)
+
+def gerar_prova_completa(qtd=5, materia="português", nivel="3º ano", tema="verbo"):
+    prova = []
+    for i in range(qtd):
+        print(f"Gerando questão {i+1}/{qtd}...")
+        q = gerar_questao_enem(materia, nivel, tema)
+        prova.append(q)
+
+    # Salva no banco
+    with open("banco_perguntas.json", "r+", encoding="utf-8") as f:
+        try:
+            banco = json.load(f)
+        except:
+            banco = []
+        banco.extend(prova)
+        f.seek(0)
+        f.truncate()
+        json.dump(banco, f, ensure_ascii=False, indent=2)
+
+    print(f"\n✅ {qtd} questões geradas e salvas em banco_perguntas.json!")
+    return prova
+
+if __name__ == "__main__":
+    # Gera 2 provas de teste
+    gerar_prova_completa(qtd=2, materia="português", nivel="3º ano", tema="verbo")
