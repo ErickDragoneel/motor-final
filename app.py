@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse
 from openai import OpenAI
@@ -13,10 +13,17 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, 
 
 @app.get("/")
 def home(): return FileResponse("index.html")
+
+# TODAS AS PÁGINAS DO SITE APONTAM PRO FRONTEND
+@app.get("/gerador")
+def pagina_gerador(): return FileResponse("index.html")
+
 @app.get("/professor")
 def pagina_professor(): return FileResponse("professor.html")
+
 @app.get("/aluno")
 def pagina_aluno(): return FileResponse("aluno.html")
+
 @app.get("/concurso")
 def pagina_concurso(): return FileResponse("concurso.html")
 
