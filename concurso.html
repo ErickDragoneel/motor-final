@@ -1,29 +1,33 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Concurso</title>
-<style>body{font-family:Arial;background:#f8fafc;padding:20px}.box{max-width:600px;margin:auto;background:white;padding:24px;border-radius:16px}input,select{width:100%;padding:12px;border-radius:8px;border:1px solid #ccc;margin:8px 0}button{width:100%;padding:14px;background:#0f172a;color:white;border:none;border-radius:10px;font-weight:800;cursor:pointer;margin-top:12px}</style>
-</head>
-<body>
-<div class="box">
-<h2>🏛️ Gerar Prova - Concurso</h2>
-<label>Banca:</label><select id="banca"><option>CESPE</option><option>FGV</option><option>VUNESP</option><option>FCC</option><option>IBFC</option></select>
-<label>Matéria:</label><input id="materia" placeholder="Ex: Português">
-<label>Quantidade de questões (1 a 60):</label>
-<input type="number" id="quantidade" min="1" max="60" value="20" placeholder="Se a banca tem 60, digite 60">
-<button onclick="gerar()">Gerar Prova de Concurso</button>
-<div id="resultado" style="margin-top:20px"></div>
-</div>
+<html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Concurso por Banca</title>
+<style>*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Arial,sans-serif}body{background:#fff7ed;padding:20px}.container{max-width:900px;margin:0 auto}.header{background:#7c2d12;color:white;padding:20px;border-radius:12px;text-align:center}.card{background:white;padding:30px;border-radius:16px;margin-top:20px}label{font-weight:800;display:block;margin:15px 0 6px}select,input{width:100%;padding:12px;border:2px solid #e2e8f0;border-radius:8px}.btn{width:100%;padding:16px;background:#ea580c;color:white;border:none;border-radius:10px;margin-top:20px;font-weight:800;cursor:pointer}#resultado{white-space:pre-wrap;background:#f8fafc;padding:20px;border-radius:10px;margin-top:20px}</style>
+</head><body><div class="container"><div class="header"><h2>🏛️ CONCURSO POR BANCA - REDAÇÃO AUTOMÁTICA</h2><a href="/" style="color:#facc15">← Voltar</a></div><div class="card">
+<label>Banca Organizadora</label><select id="banca" onchange="verificaBanca()"><option>CESPE / Cebraspe - Cobra Redação e Certo/Errado</option><option>FGV - Cobra Redação</option><option>FCC - Cobra Redação</option><option>VUNESP - Cobra Redação</option><option>IBFC</option><option>AOCP - Cobra Redação</option><option>Quadrix</option><option>Cesgranrio - Cobra Redação</option><option>IDECAN</option></select>
+<div id="avisoRedacao" style="background:#fee2e2;padding:12px;border-radius:8px;margin-top:10px;display:none">📝 Essa banca COBRA REDAÇÃO, então já vou gerar uma proposta de redação junto!</div>
+
+<label>Matéria</label><select id="materia"><option>Português</option><option>Raciocínio Lógico</option><option>Informática</option><option>Direito Constitucional</option><option>Direito Administrativo</option></select>
+<label>Quantidade</label><input type="number" id="quantidade" value="20">
+<label>Cargo / Tema</label><input id="tema" placeholder="Ex: Professor, INSS">
+<button class="btn" id="btnGerar" onclick="gerar()">⚖️ GERAR PROVA DA BANCA</button>
+<div id="resultado"></div>
+</div></div>
 <script>
-function gerar(){
- let m=document.getElementById('materia').value;
- let q=document.getElementById('quantidade').value;
- let banca=document.getElementById('banca').value;
- if(q<1) q=1; if(q>60) q=60;
- document.getElementById('resultado').innerHTML='Gerando '+q+' questões estilo '+banca+'...';
- fetch(`/gerar_concurso?materia=${m}&quantidade=${q}&banca=${banca}`).then(r=>r.json()).then(d=>{
-   document.getElementById('resultado').innerHTML=`<pre style="white-space:pre-wrap;background:#f1f5f9;padding:12px;border-radius:8px">${JSON.stringify(d,null,2)}</pre>`
- });
+function verificaBanca(){
+  const b=document.getElementById('banca').value;
+  const cobra = b.includes('Redação');
+  document.getElementById('avisoRedacao').style.display=cobra?'block':'none';
 }
-</script>
-</body>
-</html>
+async function gerar(){
+  const btn=document.getElementById('btnGerar'),res=document.getElementById('resultado');
+  const banca=document.getElementById('banca').value,materia=document.getElementById('materia').value,tema=document.getElementById('tema').value,quantidade=document.getElementById('quantidade').value;
+  const cobraRedacao=banca.includes('Redação');
+  btn.disabled=true;btn.innerText='⏳ GERANDO NO ESTILO '+banca.split(' ')[0]+'...';res.innerText='Gerando...';
+  try{
+    const nivel = cobraRedacao ? `Concurso ${banca} COM REDAÇÃO` : `Concurso ${banca}`;
+    const url=`/gerar_prova?materia=${encodeURIComponent(materia)}&nivel=${encodeURIComponent(nivel)}&tema=${encodeURIComponent(tema)}&quantidade=${quantidade}`;
+    const r=await fetch(url);const d=await r.json();res.innerText=d.prova;
+  }catch(e){res.innerText='Erro:'+e.message}
+  btn.disabled=false;btn.innerText='⚖️ GERAR PROVA DA BANCA';
+}
+verificaBanca();
+</script></body></html>

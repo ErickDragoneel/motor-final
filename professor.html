@@ -3,67 +3,170 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Gerador de Provas - Banco de Provas Brasil</title>
+<title>Gerador Professor - 16 Matérias - Banco de Provas Brasil</title>
 <style>
-*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Arial,sans-serif}
-body{background:#f5f7fb;padding:20px}
-.container{max-width:900px;margin:0 auto}
-.header{background:#0f172a;color:white;padding:20px;border-radius:12px;text-align:center;margin-bottom:20px}
-.header a{color:#facc15;text-decoration:none}
-.card{background:white;padding:30px;border-radius:16px;box-shadow:0 8px 20px rgba(0,0,0,.07)}
-label{font-weight:700;display:block;margin:15px 0 6px;color:#0f172a}
-input,select{width:100%;padding:12px;border:2px solid #e2e8f0;border-radius:8px;font-size:15px}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:15px}
-.btn{width:100%;padding:16px;background:#2563eb;color:white;border:none;border-radius:10px;margin-top:20px;cursor:pointer;font-weight:800;font-size:16px}
-.btn:disabled{background:#94a3b8}
-.check{display:flex;align-items:center;gap:8px;margin-top:15px}
-.check input{width:auto}
-#resultado{white-space:pre-wrap;background:#f8fafc;padding:20px;border-radius:10px;margin-top:20px;border:1px solid #e2e8f0;min-height:100px}
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Roboto,Arial,sans-serif}
+body{background:#f5f7fb;color:#0f172a;padding:20px;line-height:1.5}
+.container{max-width:1000px;margin:0 auto}
+.header{background:#0f172a;color:white;padding:28px;border-radius:16px;text-align:center;margin-bottom:25px;box-shadow:0 10px 25px rgba(0,0,0,.18)}
+.header h2{font-size:28px;font-weight:900;letter-spacing:.5px}
+.header p{margin-top:8px;opacity:.85;font-size:14px}
+.header a{color:#facc15;text-decoration:none;font-weight:800;margin:0 12px;font-size:14px;transition:.2s}
+.header a:hover{text-decoration:underline}
+.card{background:white;padding:36px;border-radius:20px;box-shadow:0 14px 35px rgba(0,0,0,.08);border:1px solid #e2e8f0}
+label{font-weight:900;display:block;margin:20px 0 8px;color:#0f172a;font-size:12px;text-transform:uppercase;letter-spacing:1px}
+input,select{width:100%;padding:14px 16px;border:2px solid #e2e8f0;border-radius:12px;font-size:15px;background:#f8fafc;transition:.2s;color:#0f172a}
+input:focus,select:focus{border-color:#2563eb;background:white;outline:none;box-shadow:0 0 0 4px rgba(37,99,235,.15)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:700px){.row{grid-template-columns:1fr}}
+.btn{width:100%;padding:18px;background:#2563eb;color:white;border:none;border-radius:12px;margin-top:28px;cursor:pointer;font-weight:900;font-size:16px;letter-spacing:.5px;transition:.2s;box-shadow:0 8px 20px rgba(37,99,235,.35)}
+.btn:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(37,99,235,.45)}
+.btn:disabled{background:#94a3b8;transform:none;box-shadow:none;cursor:not-allowed}
+.check{display:flex;align-items:center;gap:12px;margin-top:22px;background:#fffbeb;padding:14px 18px;border-radius:12px;border:2px solid #fde68a}
+.check input{width:22px;height:22px;accent-color:#f59e0b}
+#resultado{white-space:pre-wrap;background:#f8fafc;padding:28px;border-radius:14px;margin-top:28px;border:2px dashed #cbd5e1;min-height:180px;font-size:15px;line-height:1.7;color:#334155}
+#btnBaixar{background:#16a34a;box-shadow:0 8px 20px rgba(22,163,74,.35)}
+#btnBaixar:hover{box-shadow:0 12px 28px rgba(22,163,74,.45)}
+optgroup{font-weight:900;color:#0f172a;background:#f1f5f9}
+option{padding:6px}
+.info{font-size:11px;color:#64748b;margin-top:6px}
 </style>
 </head>
 <body>
 <div class="container">
 <div class="header">
-<h2>BANCO DE PROVAS BRASIL - GERADOR</h2>
-<a href="/">← Voltar para Início</a>
+<h2>👨‍🏫 GERADOR DO PROFESSOR - REDE ESTADUAL</h2>
+<p>16 Matérias • Fundamental I e II separados • Médio separado por ano • EJA • Adaptada / Inclusão</p>
+<div style="margin-top:16px">
+<a href="/">← Início</a>
+<a href="/aluno">🎓 Sou Aluno</a>
+<a href="/concurso">🏛️ Concurso</a>
+<a href="/basecurricular">📚 Base Curricular</a>
 </div>
+</div>
+
 <div class="card">
-<label>Matéria</label>
+<label>📚 Matéria - 16 Opções Oficiais da Rede</label>
 <select id="materia">
-<option>Português</option><option>Matemática</option><option>História</option><option>Geografia</option><option>Ciências</option><option>Inglês</option><option>Artes</option><option>Redação</option><option>Física</option><option>Química</option><option>Biologia</option>
+<option>Português</option>
+<option>Matemática</option>
+<option>História</option>
+<option>Geografia</option>
+<option>Ciências</option>
+<option>Inglês</option>
+<option>Artes</option>
+<option>Educação Física</option>
+<option>Ensino Religioso</option>
+<option>Redação</option>
+<option>Física</option>
+<option>Química</option>
+<option>Biologia</option>
+<option>Sociologia</option>
+<option>Filosofia</option>
+<option>Literatura</option>
 </select>
+
 <div class="row">
-<div><label>Nível / Turma</label>
-<select id="nivel"><option>6º Ano</option><option>7º Ano</option><option>8º Ano</option><option>9º Ano</option><option selected>Ensino Médio</option><option>EJA</option></select></div>
-<div><label>Quantidade (1 a 10)</label><input type="number" id="quantidade" value="5" min="1" max="10"></div>
+<div>
+<label>🏫 Turma / Ano - TODAS SEPARADAS POR ANO</label>
+<select id="nivel">
+<optgroup label="📌 FUNDAMENTAL I - 1º AO 5º ANO">
+<option>1º Ano - Fundamental I</option>
+<option>2º Ano - Fundamental I</option>
+<option>3º Ano - Fundamental I</option>
+<option>4º Ano - Fundamental I</option>
+<option>5º Ano - Fundamental I</option>
+</optgroup>
+<optgroup label="📌 FUNDAMENTAL II - 6º AO 9º ANO">
+<option>6º Ano - Fundamental II</option>
+<option>7º Ano - Fundamental II</option>
+<option>8º Ano - Fundamental II</option>
+<option>9º Ano - Fundamental II</option>
+</optgroup>
+<optgroup label="📌 ENSINO MÉDIO - SEPARADO POR ANO">
+<option>1º Ano - Ensino Médio</option>
+<option>2º Ano - Ensino Médio</option>
+<option selected>3º Ano - Ensino Médio</option>
+</optgroup>
+<optgroup label="📌 EJA - EDUCAÇÃO DE JOVENS E ADULTOS">
+<option>EJA - Fundamental - Anos Iniciais</option>
+<option>EJA - Fundamental - Anos Finais</option>
+<option>EJA - Médio</option>
+<option>EJA - Alfabetização</option>
+</optgroup>
+</select>
+<p class="info">Escolha o ano exato, a prova já sai na BNCC daquele ano</p>
 </div>
-<label>Tema (opcional)</label>
-<input type="text" id="tema" placeholder="Ex: Revolução Industrial, Verbos">
-<div class="check"><input type="checkbox" id="adaptada"><label for="adaptada" style="margin:0">Prova Adaptada / Leve (Inclusão)</label></div>
-<button class="btn" id="btnGerar" onclick="gerar()">📝 GERAR PROVA AGORA</button>
-<div id="resultado">Sua prova aparecerá aqui...</div>
-<button class="btn" style="background:#16a34a;display:none" id="btnBaixar" onclick="window.location.href='/download_prova'">⬇️ BAIXAR PROVA EM .TXT</button>
+
+<div>
+<label>🔢 Quantidade de Questões</label>
+<input type="number" id="quantidade" value="5" min="1" max="20">
+<p class="info">Professor: máximo 20 questões. Aluno e Concurso até 60.</p>
 </div>
 </div>
+
+<label>🎯 Tema Específico da Aula (opcional mas recomendado)</label>
+<input type="text" id="tema" placeholder="Ex: Crase, Revolução Industrial, Equação do 2º Grau, Fotossíntese, Globalização...">
+<p class="info">Deixe em branco que a IA escolhe o tema mais cobrado da BNCC</p>
+
+<div class="check">
+<input type="checkbox" id="adaptada">
+<label for="adaptada" style="margin:0;text-transform:none;font-size:13px;font-weight:800;letter-spacing:0">♿ PROVA ADAPTADA / LEVE - Inclusão (TDAH, Autismo, Baixa Visão, Deficiência Intelectual) - Texto curto, frases simples, fonte maior</label>
+</div>
+
+<button class="btn" id="btnGerar" onclick="gerar()">📝 GERAR PROVA AGORA - PADRÃO BNCC</button>
+
+<div id="resultado">📄 <b>Sua prova inédita aparecerá aqui...</b>
+
+Como usar:
+1. Escolha a matéria (16 opções)
+2. Escolha a turma certinha (ex: 6º Ano Fundamental II)
+3. Escolha quantidade (recomendado 5 a 10)
+4. Digite o tema (ex: Verbos, Guerra Fria)
+5. Marque se é adaptada
+6. Clique em GERAR
+
+A prova sai pronta com cabeçalho Escola, Aluno, Turma, Texto Base, Perguntas A-E e Gabarito no final, pronta pra imprimir!
+</div>
+
+<button class="btn" id="btnBaixar" style="display:none" onclick="window.location.href='/download_prova'">⬇️ BAIXAR PROVA EM .TXT PARA EDITAR NO WORD / COPIAR</button>
+
+</div>
+</div>
+
 <script>
 async function gerar(){
-  const btn=document.getElementById('btnGerar');
-  const resDiv=document.getElementById('resultado');
-  const materia=document.getElementById('materia').value;
-  const nivel=document.getElementById('nivel').value;
-  const tema=document.getElementById('tema').value;
-  const quantidade=document.getElementById('quantidade').value;
-  const adaptada=document.getElementById('adaptada').checked?'sim':'nao';
-  btn.disabled=true; btn.innerText='⏳ GERANDO... AGUARDE 20s';
-  resDiv.innerText='🤖 Criando prova inédita... não feche!';
+  const btn = document.getElementById('btnGerar');
+  const resDiv = document.getElementById('resultado');
+  const materia = document.getElementById('materia').value;
+  const nivel = document.getElementById('nivel').value;
+  const tema = document.getElementById('tema').value;
+  const quantidade = document.getElementById('quantidade').value;
+  const adaptada = document.getElementById('adaptada').checked ? 'sim' : 'nao';
+
+  btn.disabled = true;
+  btn.innerText = '⏳ GERANDO '+quantidade+' QUESTÕES DE '+materia.toUpperCase()+'... AGUARDE 20 SEGUNDOS';
+  resDiv.innerHTML = '🤖 <b>Criando '+quantidade+' questões inéditas de '+materia+' para '+nivel+'...</b><br><br>🔹 Tema: '+(tema || 'BNCC automático')+'<br>🔹 Modo: '+(adaptada=='sim'?'Adaptada / Leve':'Normal')+'<br><br>⏳ Não feche a página, o ChatGPT está escrevendo sua prova na BNCC. Isso leva de 15 a 25 segundos...';
   document.getElementById('btnBaixar').style.display='none';
+
   try{
-    const url=`/gerar_prova?materia=${encodeURIComponent(materia)}&nivel=${encodeURIComponent(nivel)}&tema=${encodeURIComponent(tema)}&quantidade=${quantidade}&adaptada=${adaptada}`;
-    const r=await fetch(url); const data=await r.json();
-    if(data.prova){resDiv.innerText=data.prova; document.getElementById('btnBaixar').style.display='block';}
-    else{resDiv.innerText='Erro: '+(data.erro||'Não gerou');}
-  }catch(e){resDiv.innerText='Erro: '+e.message;}
-  btn.disabled=false; btn.innerText='📝 GERAR PROVA AGORA';
+    const url = `/gerar_prova?materia=${encodeURIComponent(materia)}&nivel=${encodeURIComponent(nivel)}&tema=${encodeURIComponent(tema)}&quantidade=${quantidade}&adaptada=${adaptada}`;
+    const r = await fetch(url);
+    const data = await r.json();
+    
+    if(data.prova && data.prova.length > 20){
+      resDiv.innerText = data.prova;
+      document.getElementById('btnBaixar').style.display='block';
+      window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'});
+    } else {
+      resDiv.innerText = '❌ Erro: ' + (data.erro || data.prova || 'Não conseguiu gerar. Tente novamente com outro tema.');
+    }
+  } catch(e){
+    resDiv.innerText = '❌ Erro de conexão: ' + e.message + '\n\nVerifique sua internet e tente de novo. Se continuar, tente diminuir a quantidade.';
+  }
+  
+  btn.disabled = false;
+  btn.innerText = '📝 GERAR PROVA AGORA - PADRÃO BNCC';
 }
 </script>
 </body>

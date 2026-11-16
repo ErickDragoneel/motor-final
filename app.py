@@ -26,6 +26,9 @@ def pagina_aluno(): return FileResponse("aluno.html")
 @app.get("/concurso")
 def pagina_concurso(): return FileResponse("concurso.html")
 
+@app.get("/basecurricular")
+def pagina_base(): return FileResponse("basecurricular.html")
+
 @app.get("/robots.txt")
 def robots():
     return PlainTextResponse("User-agent: *\nAllow: /\nSitemap: https://www.bancodeprovasbrasil.com.br/sitemap.xml")
