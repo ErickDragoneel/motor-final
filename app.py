@@ -14,9 +14,8 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, 
 @app.get("/")
 def home(): return FileResponse("index.html")
 
-# TODAS AS PÁGINAS DO SITE APONTAM PRO FRONTEND
 @app.get("/gerador")
-def pagina_gerador(): return FileResponse("index.html")
+def pagina_gerador(): return FileResponse("professor.html")
 
 @app.get("/professor")
 def pagina_professor(): return FileResponse("professor.html")

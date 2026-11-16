@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gerador de Provas - Banco de Provas Brasil</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Arial,sans-serif}
+body{background:#f5f7fb;padding:20px}
+.container{max-width:900px;margin:0 auto}
+.header{background:#0f172a;color:white;padding:20px;border-radius:12px;text-align:center;margin-bottom:20px}
+.header a{color:#facc15;text-decoration:none}
+.card{background:white;padding:30px;border-radius:16px;box-shadow:0 8px 20px rgba(0,0,0,.07)}
+label{font-weight:700;display:block;margin:15px 0 6px;color:#0f172a}
+input,select{width:100%;padding:12px;border:2px solid #e2e8f0;border-radius:8px;font-size:15px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.btn{width:100%;padding:16px;background:#2563eb;color:white;border:none;border-radius:10px;margin-top:20px;cursor:pointer;font-weight:800;font-size:16px}
+.btn:disabled{background:#94a3b8}
+.check{display:flex;align-items:center;gap:8px;margin-top:15px}
+.check input{width:auto}
+#resultado{white-space:pre-wrap;background:#f8fafc;padding:20px;border-radius:10px;margin-top:20px;border:1px solid #e2e8f0;min-height:100px}
+</style>
+</head>
+<body>
+<div class="container">
+<div class="header">
+<h2>BANCO DE PROVAS BRASIL - GERADOR</h2>
+<a href="/">← Voltar para Início</a>
+</div>
+<div class="card">
+<label>Matéria</label>
+<select id="materia">
+<option>Português</option><option>Matemática</option><option>História</option><option>Geografia</option><option>Ciências</option><option>Inglês</option><option>Artes</option><option>Redação</option><option>Física</option><option>Química</option><option>Biologia</option>
+</select>
+<div class="row">
+<div><label>Nível / Turma</label>
+<select id="nivel"><option>6º Ano</option><option>7º Ano</option><option>8º Ano</option><option>9º Ano</option><option selected>Ensino Médio</option><option>EJA</option></select></div>
+<div><label>Quantidade (1 a 10)</label><input type="number" id="quantidade" value="5" min="1" max="10"></div>
+</div>
+<label>Tema (opcional)</label>
+<input type="text" id="tema" placeholder="Ex: Revolução Industrial, Verbos">
+<div class="check"><input type="checkbox" id="adaptada"><label for="adaptada" style="margin:0">Prova Adaptada / Leve (Inclusão)</label></div>
+<button class="btn" id="btnGerar" onclick="gerar()">📝 GERAR PROVA AGORA</button>
+<div id="resultado">Sua prova aparecerá aqui...</div>
+<button class="btn" style="background:#16a34a;display:none" id="btnBaixar" onclick="window.location.href='/download_prova'">⬇️ BAIXAR PROVA EM .TXT</button>
+</div>
+</div>
+<script>
+async function gerar(){
+  const btn=document.getElementById('btnGerar');
+  const resDiv=document.getElementById('resultado');
+  const materia=document.getElementById('materia').value;
+  const nivel=document.getElementById('nivel').value;
+  const tema=document.getElementById('tema').value;
+  const quantidade=document.getElementById('quantidade').value;
+  const adaptada=document.getElementById('adaptada').checked?'sim':'nao';
+  btn.disabled=true; btn.innerText='⏳ GERANDO... AGUARDE 20s';
+  resDiv.innerText='🤖 Criando prova inédita... não feche!';
+  document.getElementById('btnBaixar').style.display='none';
+  try{
+    const url=`/gerar_prova?materia=${encodeURIComponent(materia)}&nivel=${encodeURIComponent(nivel)}&tema=${encodeURIComponent(tema)}&quantidade=${quantidade}&adaptada=${adaptada}`;
+    const r=await fetch(url); const data=await r.json();
+    if(data.prova){resDiv.innerText=data.prova; document.getElementById('btnBaixar').style.display='block';}
+    else{resDiv.innerText='Erro: '+(data.erro||'Não gerou');}
+  }catch(e){resDiv.innerText='Erro: '+e.message;}
+  btn.disabled=false; btn.innerText='📝 GERAR PROVA AGORA';
+}
+</script>
+</body>
+</html>
