@@ -26,6 +26,22 @@ def pagina_aluno(): return FileResponse("aluno.html")
 @app.get("/concurso")
 def pagina_concurso(): return FileResponse("concurso.html")
 
+@app.get("/robots.txt")
+def robots():
+    return PlainTextResponse("User-agent: *\nAllow: /\nSitemap: https://www.bancodeprovasbrasil.com.br/sitemap.xml")
+
+@app.get("/sitemap.xml")
+def sitemap():
+    xml = """<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url><loc>https://www.bancodeprovasbrasil.com.br/</loc><priority>1.0</priority></url>
+<url><loc>https://www.bancodeprovasbrasil.com.br/gerador</loc><priority>0.9</priority></url>
+<url><loc>https://www.bancodeprovasbrasil.com.br/professor</loc><priority>0.9</priority></url>
+<url><loc>https://www.bancodeprovasbrasil.com.br/aluno</loc><priority>0.8</priority></url>
+<url><loc>https://www.bancodeprovasbrasil.com.br/concurso</loc><priority>0.8</priority></url>
+</urlset>"""
+    return PlainTextResponse(xml, media_type="application/xml")
+
 @app.get("/download_prova")
 def download_prova():
     if os.path.exists("prova_final.txt"):
@@ -41,46 +57,16 @@ def gerar_prova(materia: str, nivel: str = "Médio", tema: str = "", quantidade:
         eh_adaptada = adaptada.lower() in ["sim", "s", "true", "1", "leve"]
 
         if eh_adaptada:
-            instrucao = """
-            MODO PROVA ADAPTADA / LEVE (INCLUSÃO - TDAH, AUTISMO):
-            - TEXTO BASE: CURTO, 3 a 4 linhas, 40 a 60 palavras, frases curtas, palavras simples.
-            - PERGUNTA: Curta e objetiva.
-            - ALTERNATIVAS: Curtas e claras.
-            """
+            instrucao = "MODO PROVA ADAPTADA / LEVE: TEXTO CURTO 3-4 linhas, 40-60 palavras, frases curtas."
         else:
-            instrucao = """
-            MODO PROVA NORMAL / COMPLETA:
-            - TEXTO BASE: GRANDE, 8 a 10 linhas, 100 a 130 palavras, rico para interpretação.
-            - PERGUNTA: Exige interpretação.
-            - ALTERNATIVAS: Elaboradas.
-            """
+            instrucao = "MODO PROVA NORMAL: TEXTO GRANDE 8-10 linhas, 100-130 palavras, rico para interpretação."
 
         prompt = f"""
         Professor Rede Estadual Paraíba - BNCC.
         Crie {quantidade} questões INÉDITAS.
-        TURMA: {nivel}
-        MATÉRIA: {materia}
-        TEMA: {tema}
-        SEED: {seed}
+        TURMA: {nivel} - MATÉRIA: {materia} - TEMA: {tema} - SEED: {seed}
         {instrucao}
-        FORMATO:
-        ESCOLA: ___________________________________  ALUNO(A): ___________________________________
-        TURMA: {nivel}  DATA: ___/___/___  MATÉRIA: {materia}  TEMA: {tema}
-
-        QUESTÃO 1
-        TEXTO BASE: ...
-        PERGUNTA: ...
-        A) ...
-        B) ...
-        C) ...
-        D) ...
-        E) ...
-
-        ... até QUESTÃO {quantidade}
-
-        GABARITO PARA O PROFESSOR - NÃO ENTREGAR AO ALUNO
-        1 - X
-        2 - X
+        FORMATO: ESCOLA, ALUNO, TURMA, QUESTÃO 1 com TEXTO BASE, PERGUNTA, A) B) C) D) E), GABARITO NO FINAL.
         """
 
         r = client.chat.completions.create(model="gpt-4o-mini", messages=[{"role": "user", "content": prompt}], temperature=0.9, max_tokens=4000)
@@ -90,7 +76,6 @@ def gerar_prova(materia: str, nivel: str = "Médio", tema: str = "", quantidade:
             f.write(prova_final)
 
         return {"prova": prova_final}
-
     except Exception as e:
         return {"erro": str(e), "prova": ""}
 
