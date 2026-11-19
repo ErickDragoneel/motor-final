@@ -1,29 +1,58 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Banco de Provas Brasil - 4 Plataformas</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Banco de Provas Brasil - 4 plataformas em 1 site</title>
 <style>
-*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Arial,sans-serif}
-body{background:#f5f7fb}
-.header{background:#0f172a;color:white;padding:60px 20px;text-align:center}
-.header h1{font-size:42px;font-weight:900}.verde{color:#16a34a}.amarelo{color:#facc15}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:25px;max-width:1200px;margin:-40px auto 40px;padding:20px}
-.card{background:white;border-radius:18px;padding:30px;box-shadow:0 12px 30px rgba(0,0,0,.08)}
-.btn{width:100%;padding:14px;background:#2563eb;color:white;border:none;border-radius:10px;margin-top:15px;font-weight:800;cursor:pointer}
-.btn.aluno{background:#4f46e5}.btn.concurso{background:#ea580c}.btn.base{background:#0f172a}
+  *{margin:0;padding:0;box-sizing:border-box;font-family:Arial,Helvetica,sans-serif}
+  body{background:#f6f7f9;color:#222}
+  .topo-pe{height:10px;background:#0028a0}
+  .topo-branco{height:10px;background:#fff}
+  .topo-vermelho{height:10px;background:#e30613}
+  header{background:#fff;text-align:center;padding:20px 16px 12px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+  .logo-box{max-width:520px;margin:0 auto}
+  .logo-box img{width:100%;max-width:420px;height:auto;border-radius:16px}
+  .selo{display:inline-block;background:#111;color:#fff;font-size:13px;font-weight:bold;padding:7px 14px;border-radius:999px;margin-top:10px}
+  main{max-width:680px;margin:24px auto;padding:0 16px 20px}
+  .card{background:#fff;border-radius:16px;padding:20px;margin-bottom:16px;box-shadow:0 2px 12px rgba(0,0,0,.06);border-left:6px solid #2563eb}
+  .card.laranja{border-left-color:#f97316}
+  .card.preto{border-left-color:#111827}
+  .card h2{font-size:20px;margin-bottom:6px}
+  .card p{font-size:14px;color:#555;line-height:1.5;margin-bottom:14px}
+  .btn{display:block;text-align:center;text-decoration:none;color:#fff;font-weight:bold;padding:14px;border-radius:10px;font-size:16px}
+  .btn-azul{background:#2563eb}
+  .btn-laranja{background:#f97316}
+  .btn-preto{background:#111827}
+  footer{background:#0f172a;color:#e2e8f0;text-align:center;padding:28px 16px 22px;margin-top:10px}
+  footer .marca{font-size:19px;font-weight:bold;color:#fff}
+  footer .sub{font-size:13px;color:#94a3b8;margin:6px 0 14px}
+  footer .contato{font-size:14px;line-height:1.8}
+  footer a{color:#facc15;text-decoration:none;font-weight:bold}
+  footer .copy{font-size:12px;color:#64748b;margin-top:16px;line-height:1.6}
 </style>
 </head>
 <body>
-<div class="header">
-<h1>BANCO DE <span class="verde">PROVAS</span> <span class="amarelo">BRASIL</span></h1>
-<p style="margin-top:12px">4 plataformas em 1 site</p>
-</div>
-<div class="cards">
-<div class="card"><h3>👨‍🏫 Sou Professor</h3><p style="color:#64748b;margin:10px 0">16 matérias - Fund I, Fund II, Médio, EJA</p><button class="btn" onclick="location.href='/professor'">Gerar Prova de Escola</button></div>
-<div class="card"><h3>🎓 Sou Aluno</h3><p style="color:#64748b;margin:10px 0">ENEM como matéria - Some turma automaticamente</p><button class="btn aluno" onclick="location.href='/aluno'">Gerar Simulado</button></div>
-<div class="card"><h3>🏛️ Concurso</h3><p style="color:#64748b;margin:10px 0">Por banca - Se cobra redação, já gera</p><button class="btn concurso" onclick="location.href='/concurso'">Gerar Prova por Banca</button></div>
-<div class="card" style="border:2px solid #0f172a"><h3>📚 Base Curricular</h3><p style="color:#64748b;margin:10px 0">Só Ensino Médio - Base Comum + Itinerário</p><button class="btn base" onclick="location.href='/basecurricular'">Acessar Base Curricular</button></div>
-</div>
+<div class="topo-pe"></div><div class="topo-branco"></div><div class="topo-vermelho"></div>
+<header>
+  <div class="logo-box"><img src="logo.png" alt="Banco de Provas Brasil"></div>
+  <div class="selo">4 plataformas em 1 site</div>
+</header>
+<main>
+  <div class="card"><h2>📚 Sou Professor</h2><p>16 matérias - Fund I, Fund II, Médio, EJA</p><a class="btn btn-azul" href="professor.html">Gerar Prova de Escola</a></div>
+  <div class="card"><h2>🎓 Sou Aluno</h2><p>ENEM como matéria - Soma turma automaticamente</p><a class="btn btn-azul" href="aluno.html">Gerar Simulado</a></div>
+  <div class="card laranja"><h2>🏆 Concurso</h2><p>Por banca - Se cobra redação, já gera</p><a class="btn btn-laranja" href="concurso.html">Gerar Prova por Banca</a></div>
+  <div class="card preto"><h2>📖 Base Curricular</h2><p>Só Ensino Médio - Base Comum + Itinerário</p><a class="btn btn-preto" href="base.html">Acessar Base Curricular</a></div>
+</main>
+<footer>
+  <div class="marca">BANCO DE PROVAS BRASIL</div>
+  <div class="sub">Feito no Nordeste por um nordestino para o Brasil inteiro<br>Desenvolvido em João Pessoa - PB</div>
+  <div class="contato">
+    📧 <a href="mailto:contato@bancodeprovasbrasil.com.br">contato@bancodeprovasbrasil.com.br</a><br>
+    📱 Instagram: em breve<br>
+    🌐 www.bancodeprovasbrasil.com.br
+  </div>
+  <div class="copy">© 2026 Banco de Provas Brasil - Todos os direitos reservados.<br>Provas para Professores, Alunos, Concursos e Base Curricular.</div>
+</footer>
 </body>
 </html>
