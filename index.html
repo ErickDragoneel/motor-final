@@ -13,6 +13,8 @@
   header{background:#fff;text-align:center;padding:20px 16px 12px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
   .logo-box{max-width:520px;margin:0 auto}
   .logo-box img{width:100%;max-width:420px;height:auto;border-radius:16px}
+  .logo-texto{font-size:28px;font-weight:900;line-height:1.1;color:#111}
+  .logo-texto span{color:#2563eb}
   .selo{display:inline-block;background:#111;color:#fff;font-size:13px;font-weight:bold;padding:7px 14px;border-radius:999px;margin-top:10px}
   main{max-width:680px;margin:24px auto;padding:0 16px 20px}
   .card{background:#fff;border-radius:16px;padding:20px;margin-bottom:16px;box-shadow:0 2px 12px rgba(0,0,0,.06);border-left:6px solid #2563eb}
@@ -35,14 +37,17 @@
 <body>
 <div class="topo-pe"></div><div class="topo-branco"></div><div class="topo-vermelho"></div>
 <header>
-  <div class="logo-box"><img src="/logo.png" alt="Banco de Provas Brasil"></div>
+  <div class="logo-box">
+    <img src="/logo.png" onerror="this.style.display='none';document.getElementById('logo-texto').style.display='block'">
+    <div id="logo-texto" class="logo-texto" style="display:none">BANCO DE<br><span>PROVAS BRASIL</span></div>
+  </div>
   <div class="selo">4 plataformas em 1 site</div>
 </header>
 <main>
   <div class="card"><h2>📚 Sou Professor</h2><p>16 matérias - Fund I, Fund II, Médio, EJA</p><a class="btn btn-azul" href="/professor">Gerar Prova de Escola</a></div>
   <div class="card"><h2>🎓 Sou Aluno</h2><p>ENEM como matéria - Soma turma automaticamente</p><a class="btn btn-azul" href="/aluno">Gerar Simulado</a></div>
   <div class="card laranja"><h2>🏆 Concurso</h2><p>Por banca - Se cobra redação, já gera</p><a class="btn btn-laranja" href="/concurso">Gerar Prova por Banca</a></div>
-  <div class="card preto"><h2>📖 Base Curricular</h2><p>Só Ensino Médio - Base Comum + Itinerário</p><a class="btn btn-preto" href="/base">Acessar Base Curricular</a></div>
+  <div class="card preto"><h2>📖 Base Curricular</h2><p>Só Ensino Médio - Base Comum + Itinerário</p><a class="btn btn-preto" href="/basecurricular">Acessar Base Curricular</a></div>
 </main>
 <footer>
   <div class="marca">BANCO DE PROVAS BRASIL</div>
