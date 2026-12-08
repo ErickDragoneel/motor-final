@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Corrigir provas por foto - Banco de Provas Brasil</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Roboto,Arial,sans-serif}
+body{background:#f5f7fb;color:#0f172a;padding:20px;line-height:1.5}
+.container{max-width:1000px;margin:0 auto}
+.header{background:#0f172a;color:white;padding:28px;border-radius:16px;text-align:center;margin-bottom:25px;box-shadow:0 10px 25px rgba(0,0,0,.18)}
+.header h2{font-size:28px;font-weight:900;letter-spacing:.5px}
+.header p{margin-top:8px;opacity:.85;font-size:14px}
+.header a{color:#facc15;text-decoration:none;font-weight:800;margin:0 12px;font-size:14px}
+.header a:hover{text-decoration:underline}
+.card{background:white;padding:30px;border-radius:20px;box-shadow:0 14px 35px rgba(0,0,0,.08);border:1px solid #e2e8f0;margin-bottom:25px}
+.card h3{font-size:20px;margin-bottom:6px}
+.card .sub{font-size:13px;color:#64748b;margin-bottom:10px}
+label{font-weight:900;display:block;margin:18px 0 8px;color:#0f172a;font-size:12px;text-transform:uppercase;letter-spacing:1px}
+input,select,textarea{width:100%;padding:14px 16px;border:2px solid #e2e8f0;border-radius:12px;font-size:15px;background:#f8fafc;color:#0f172a}
+input:focus,select:focus,textarea:focus{border-color:#2563eb;background:white;outline:none;box-shadow:0 0 0 4px rgba(37,99,235,.15)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:700px){.row{grid-template-columns:1fr}}
+.btn{width:100%;padding:18px;background:#2563eb;color:white;border:none;border-radius:12px;margin-top:24px;cursor:pointer;font-weight:900;font-size:16px;box-shadow:0 8px 20px rgba(37,99,235,.35)}
+.btn:hover{transform:translateY(-2px)}
+.btn:disabled{background:#94a3b8;transform:none;box-shadow:none;cursor:not-allowed}
+.btn-verde{background:#16a34a;box-shadow:0 8px 20px rgba(22,163,74,.35)}
+.info{font-size:12px;color:#64748b;margin-top:6px}
+#resultado{margin-top:24px}
+.nota-grande{font-size:56px;font-weight:900;color:#16a34a;text-align:center;line-height:1}
+.nota-rotulo{text-align:center;color:#64748b;font-size:13px;margin-top:4px}
+.resumo{display:flex;gap:12px;justify-content:center;margin:16px 0;flex-wrap:wrap}
+.resumo div{background:#f1f5f9;border-radius:12px;padding:12px 20px;text-align:center}
+.resumo b{font-size:22px;display:block}
+.resumo span{font-size:12px;color:#64748b}
+table{width:100%;border-collapse:collapse;margin-top:14px;font-size:14px}
+th,td{border-bottom:1px solid #e2e8f0;padding:10px 6px;text-align:left}
+th{color:#64748b;font-size:12px;text-transform:uppercase}
+.certo{color:#16a34a;font-weight:900}
+.errado{color:#dc2626;font-weight:900}
+.aviso{background:#fef3c7;border:2px solid #f59e0b;border-radius:12px;padding:16px;margin-top:16px;font-size:14px}
+.erro-box{background:#fee2e2;border:2px solid #dc2626;border-radius:12px;padding:16px;margin-top:16px;font-size:14px}
+.ok-box{background:#dcfce7;border:2px solid #16a34a;border-radius:12px;padding:16px;margin-top:16px;font-size:14px}
+.turma-item{border:2px solid #e2e8f0;border-radius:14px;padding:16px;margin-top:12px;cursor:pointer}
+.turma-item:hover{border-color:#2563eb}
+.turma-item h4{font-size:17px}
+.turma-item p{font-size:13px;color:#64748b;margin-top:4px}
+.aluno-btn{background:#f1f5f9;border:none;border-radius:10px;padding:10px 14px;margin:6px 6px 0 0;cursor:pointer;font-weight:700;font-size:14px;color:#0f172a}
+.aluno-btn:hover{background:#dbeafe}
+.detalhe-aluno{background:#f8fafc;border:2px dashed #cbd5e1;border-radius:12px;padding:16px;margin-top:14px}
+details{margin-top:16px;background:#f8fafc;border:2px solid #e2e8f0;border-radius:12px;padding:14px 18px}
+summary{cursor:pointer;font-weight:800;font-size:14px}
+</style>
+</head>
+<body>
+<div class="container">
+<div class="header">
+<h2>📸 CORRIGIR PROVAS POR FOTO</h2>
+<p>Fotografe o cartão-resposta do aluno — a IA lê as letras marcadas e compara com o gabarito</p>
+<div style="margin-top:16px">
+<a href="/">← Início</a>
+<a href="/professor">📝 Gerar prova</a>
+<a href="/historico">📈 Meu histórico</a>
+</div>
+</div>
+
+<div class="card">
+<h3>1. Corrigir a prova de um aluno</h3>
+<p class="sub">Escolha a turma, a prova e o aluno, tire a foto do cartão-resposta e envie. A nota sai na hora, de 0 a 1000, e fica salva na turma.</p>
+
+<label>🏫 Turma</label>
+<input type="text" id="turma" list="listaTurmas" placeholder="Ex: 7º ano A">
+<datalist id="listaTurmas"></datalist>
+<p class="info">Digite o nome da turma (ex.: 7º ano A). Turmas que você já corrigiu aparecem para escolher.</p>
+
+<label>📝 Qual prova é essa foto?</label>
+<select id="prova"></select>
+<p class="info">Toda prova gerada no site já entra aqui com o gabarito guardado. Se a prova foi feita fora do site, digite o gabarito abaixo.</p>
+
+<details>
+<summary>✏️ Minha prova foi feita fora do site — digitar o gabarito</summary>
+<label>Título da prova</label>
+<input type="text" id="tituloManual" placeholder="Ex: Prova de Matemática - Frações">
+<label>Gabarito (letras separadas por espaço)</label>
+<input type="text" id="gabaritoManual" placeholder="Ex: A B C D E A C B D A">
+<button class="btn btn-verde" type="button" onclick="salvarGabarito()" id="btnSalvarGabarito">💾 Salvar gabarito e usar nesta correção</button>
+</details>
+
+<div class="row">
+<div>
+<label>👤 Nome do aluno</label>
+<input type="text" id="aluno" placeholder="Ex: Maria Silva">
+<p class="info">Pode ser o nome escrito na foto — digite aqui para a correção ficar salva com o nome certo.</p>
+</div>
+<div>
+<label>📅 Bimestre</label>
+<select id="bimestre">
+<option>1º bimestre</option>
+<option>2º bimestre</option>
+<option>3º bimestre</option>
+<option>4º bimestre</option>
+</select>
+</div>
+</div>
+
+<label>📷 Foto do cartão-resposta / folha de respostas</label>
+<input type="file" id="foto" accept="image/*" capture="environment">
+<p class="info">Fotografe com boa luz, o cartão inteiro visível e sem cortar nenhuma questão. A foto não fica guardada no servidor — só o resultado da leitura.</p>
+
+<button class="btn" id="btnCorrigir" onclick="corrigir()">✅ CORRIGIR ESTA PROVA</button>
+
+<div id="resultado"></div>
+</div>
+
+<div class="card">
+<h3>2. Minhas turmas</h3>
+<p class="sub">Clique numa turma para ver os alunos corrigidos, a média da turma e a média por bimestre. Clique num aluno para ver questão por questão onde ele errou.</p>
+<div id="turmas"><p class="info">Carregando suas turmas...</p></div>
+<div id="detalheTurma"></div>
+</div>
+
+</div>
+
+<script>
+function token(){ return localStorage.getItem('bp_token') || ''; }
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+async function carregarProvas(){
+  const r = await fetch('/api/provas-professor', {headers:{'Authorization':'Bearer '+token()}});
+  const d = await r.json();
+  const sel = document.getElementById('prova');
+  if (d.erro) { sel.innerHTML = '<option value="">'+esc(d.erro)+'</option>'; return; }
+  sel.innerHTML = d.provas.length
+    ? d.provas.map(function(p){ return '<option value="'+esc(p.id)+'">'+esc(p.titulo)+' ('+p.total+' questões — '+esc(p.criado_em||'')+')</option>'; }).join('')
+    : '<option value="">Nenhuma prova gerada no site ainda — gere uma prova ou digite o gabarito</option>';
+}
+
+async function carregarTurmas(){
+  const r = await fetch('/api/turmas', {headers:{'Authorization':'Bearer '+token()}});
+  const d = await r.json();
+  const el = document.getElementById('turmas');
+  const dl = document.getElementById('listaTurmas');
+  if (d.erro) { el.innerHTML = '<p class="info">'+esc(d.erro)+'</p>'; return; }
+  dl.innerHTML = d.turmas.map(function(t){ return '<option value="'+esc(t.turma)+'">'; }).join('');
+  el.innerHTML = d.turmas.length ? d.turmas.map(function(t){
+    var bim = Object.keys(t.por_bimestre).map(function(b){ return b+': '+t.por_bimestre[b].media; }).join(' · ');
+    return '<div class="turma-item" onclick="verTurma(\''+esc(t.turma).replace(/'/g,"\\'")+'\')"><h4>🏫 '+esc(t.turma)+'</h4><p><b>Média da turma: '+t.media+'</b> · '+t.total_alunos+' aluno(s) · '+t.total_correcoes+' correção(ões)</p>'+(bim?'<p>'+esc(bim)+'</p>':'')+'</div>';
+  }).join('') : '<p class="info">Você ainda não corrigiu nenhuma prova por foto. Corrija a primeira acima que a turma aparece aqui.</p>';
+}
+
+async function verTurma(nome){
+  const r = await fetch('/api/turma/'+encodeURIComponent(nome), {headers:{'Authorization':'Bearer '+token()}});
+  const d = await r.json();
+  const el = document.getElementById('detalheTurma');
+  if (d.erro) { el.innerHTML = '<p class="info">'+esc(d.erro)+'</p>'; return; }
+  var bim = Object.keys(d.por_bimestre).map(function(b){ return '<div><b>'+d.por_bimestre[b].media+'</b><span>'+esc(b)+' ('+d.por_bimestre[b].total+')</span></div>'; }).join('');
+  var html = '<div class="detalhe-aluno"><h4>🏫 '+esc(d.turma)+' — média geral: '+d.media_geral+'</h4><div class="resumo">'+bim+'</div>';
+  html += '<p style="font-size:13px;color:#64748b">Clique num aluno para ver as correções dele, questão por questão:</p>';
+  d.alunos.forEach(function(a, i){
+    html += '<button class="aluno-btn" onclick="mostrarAluno('+i+')">'+esc(a.aluno)+' — média '+a.media+'</button>';
+  });
+  html += '<div id="detalheAluno"></div></div>';
+  el.innerHTML = html;
+  window._turmaAtual = d;
+  window.scrollTo({top: el.offsetTop, behavior:'smooth'});
+}
+
+function mostrarAluno(i){
+  var a = window._turmaAtual.alunos[i];
+  var html = '<div style="margin-top:16px"><h4>👤 '+esc(a.aluno)+' — média '+a.media+'</h4>';
+  a.correcoes.forEach(function(c){
+    html += '<div style="border-top:1px solid #e2e8f0;padding-top:12px;margin-top:12px"><b>'+esc(c.prova_titulo||'Prova')+'</b> · '+esc(c.bimestre||'')+' · '+esc(c.data||'')+'<br>Nota: <b>'+c.nota+'</b> · Acertos: '+c.acertos+'/'+c.total+' · Erros: '+c.erros;
+    html += '<table><tr><th>Questão</th><th>Marcada</th><th>Certa</th><th>Resultado</th></tr>' +
+      c.detalhes.map(function(x){ return '<tr><td>'+x.numero+'</td><td>'+esc(x.marcada)+'</td><td>'+esc(x.correta)+'</td><td class="'+(x.acertou?'certo':'errado')+'">'+(x.acertou?'✓ Acertou':'✗ Errou')+'</td></tr>'; }).join('') + '</table></div>';
+  });
+  html += '</div>';
+  document.getElementById('detalheAluno').innerHTML = html;
+}
+
+async function salvarGabarito(){
+  const titulo = document.getElementById('tituloManual').value;
+  const gabarito = document.getElementById('gabaritoManual').value;
+  const btn = document.getElementById('btnSalvarGabarito');
+  btn.disabled = true; btn.innerText = '⏳ Salvando...';
+  try{
+    const r = await fetch('/api/provas-professor', {method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+token()}, body: JSON.stringify({titulo: titulo, gabarito: gabarito})});
+    const d = await r.json();
+    if (d.erro) { alert('❌ '+d.erro); }
+    else { alert('✅ Gabarito salvo! Agora escolha essa prova na lista acima.'); await carregarProvas(); document.getElementById('prova').value = d.prova.id; }
+  }catch(e){ alert('❌ Erro de conexão: '+e.message); }
+  btn.disabled = false; btn.innerText = '💾 Salvar gabarito e usar nesta correção';
+}
+
+async function corrigir(){
+  const btn = document.getElementById('btnCorrigir');
+  const resDiv = document.getElementById('resultado');
+  const turma = document.getElementById('turma').value.trim();
+  const provaId = document.getElementById('prova').value;
+  const aluno = document.getElementById('aluno').value.trim();
+  const bimestre = document.getElementById('bimestre').value;
+  const foto = document.getElementById('foto').files[0];
+  if (!turma) { resDiv.innerHTML = '<div class="erro-box">❌ Digite o nome da turma (ex.: 7º ano A).</div>'; return; }
+  if (!provaId) { resDiv.innerHTML = '<div class="erro-box">❌ Escolha uma prova na lista, ou digite o gabarito no campo “Minha prova foi feita fora do site”.</div>'; return; }
+  if (!aluno) { resDiv.innerHTML = '<div class="erro-box">❌ Digite o nome do aluno.</div>'; return; }
+  if (!foto) { resDiv.innerHTML = '<div class="erro-box">❌ Tire a foto do cartão-resposta antes de corrigir.</div>'; return; }
+  btn.disabled = true; btn.innerText = '⏳ LENDO A FOTO... AGUARDE';
+  resDiv.innerHTML = '<p class="info">🤖 A IA está lendo as letras marcadas na foto e comparando com o gabarito. Isso leva alguns segundos...</p>';
+  try{
+    const fd = new FormData();
+    fd.append('arquivo', foto);
+    fd.append('turma', turma);
+    fd.append('prova_id', provaId);
+    fd.append('aluno', aluno);
+    fd.append('bimestre', bimestre);
+    fd.append('token', token());
+    const r = await fetch('/corrigir_prova_foto', {method:'POST', body: fd});
+    const d = await r.json();
+    if (d.status === 'corrigido') {
+      resDiv.innerHTML = '<div class="ok-box">✅ <b>Prova corrigida e salva na turma '+esc(d.turma)+' ('+esc(d.bimestre)+').</b></div>'
+        + '<div class="nota-grande">'+d.nota+'</div><div class="nota-rotulo">Nota de '+esc(d.aluno)+' — de 0 a 1000</div>'
+        + '<div class="resumo"><div><b>'+d.acertos+'</b><span>Acertos</span></div><div><b>'+d.erros+'</b><span>Erros</span></div><div><b>'+d.total+'</b><span>Questões</span></div></div>'
+        + '<table><tr><th>Questão</th><th>Marcada</th><th>Certa</th><th>Resultado</th></tr>'
+        + d.detalhes.map(function(x){ return '<tr><td>'+x.numero+'</td><td>'+esc(x.marcada)+'</td><td>'+esc(x.correta)+'</td><td class="'+(x.acertou?'certo':'errado')+'">'+(x.acertou?'✓ Acertou':'✗ Errou')+'</td></tr>'; }).join('') + '</table>';
+      await carregarTurmas();
+    } else if (d.status === 'incompleto' || (d.erro && d.nota === null)) {
+      var lista = d.nao_lidas ? 'Questões não lidas: <b>'+d.nao_lidas.join(', ')+'</b><br>' : '';
+      var lidas = d.respostas_lidas ? '<p style="margin-top:8px">O que consegui ler até agora: '+Object.keys(d.respostas_lidas).map(function(n){ return n+'→'+d.respostas_lidas[n]; }).join(', ')+'</p>' : '';
+      resDiv.innerHTML = '<div class="aviso">⚠️ <b>Foto incompleta — nenhuma nota foi dada.</b><br><br>'+esc(d.erro||d.motivo||'')+'<br><br>'+lista+lidas+'<br>Tire outra foto, com boa luz e o cartão inteiro visível, e envie de novo.</div>';
+    } else {
+      resDiv.innerHTML = '<div class="erro-box">❌ ' + esc(d.erro || 'Não consegui corrigir. Tente novamente.') + '</div>';
+    }
+  }catch(e){
+    resDiv.innerHTML = '<div class="erro-box">❌ Erro de conexão: '+esc(e.message)+'</div>';
+  }
+  btn.disabled = false; btn.innerText = '✅ CORRIGIR ESTA PROVA';
+}
+
+(function(){
+  const u = JSON.parse(localStorage.getItem('bp_usuario') || 'null');
+  if (!u) { window.location.href = '/login'; return; }
+  carregarProvas();
+  carregarTurmas();
+})();
+</script>
+
+<footer style="background:#0f172a;color:#e2e8f0;text-align:center;padding:24px 16px;border-radius:16px;margin-top:24px">
+<div style="font-weight:900;color:#fff">BANCO DE PROVAS BRASIL</div>
+<div style="font-size:13px;color:#94a3b8;margin:6px 0">Desenvolvido em Joao Pessoa - PB</div>
+<div style="font-size:14px"><a href="mailto:contato@bancodeprovasbrasil.com.br" style="color:#facc15;text-decoration:none;font-weight:bold">contato@bancodeprovasbrasil.com.br</a></div>
+<div style="font-size:12px;color:#64748b;margin-top:10px">&copy; 2026 Banco de Provas Brasil - Todos os direitos reservados.</div>
+</footer>
+
+</body>
+</html>

@@ -15,8 +15,13 @@ Como funciona:
   reinicia. No Render, defina SECRET_KEY em Environment.
 - Historico de provas por conta fica em historico.json (uma linha
   por prova entregue, com nota e acertos). Redacoes pendentes de
-  correcao ficam em redacoes.json. Corretores (para contratar
-  depois) ficam em corretores.json. Nada disso e dado pessoal
+  correcao ficam em redacoes.json. Redacoes ja corrigidas pela IA
+  ficam em redacoes_corrigidas.json (data, tema, plano, nota e
+  modelo). NAO ha corretor humano nem contratacao de corretores:
+  a correcao de provas objetivas e automatica pelo gabarito e a
+  correcao de redacao por foto e feita pela IA com visao (GPT-5).
+  O arquivo corretores.json, da versao anterior, fica vazio e nao
+  e mais usado por nenhum codigo. Nada disso e dado pessoal
   sensivel alem de nome e e-mail - e o dono do site e quem ve.
 
 ADMINISTRADORES (2 logins principais):
@@ -49,7 +54,9 @@ BASE_DIR = Path(__file__).resolve().parent
 ARQ_USUARIOS = BASE_DIR / "usuarios.json"
 ARQ_HISTORICO = BASE_DIR / "historico.json"
 ARQ_REDACOES = BASE_DIR / "redacoes.json"
-ARQ_CORRETORES = BASE_DIR / "corretores.json"
+ARQ_REDACOES_CORRIGIDAS = BASE_DIR / "redacoes_corrigidas.json"
+# corretores.json (versao anterior, lista de corretores humanos)
+# nao e mais usado: o corretor e uma IA, nao ha contratacao humana.
 
 TOKEN_DURACAO_SEGUNDOS = 30 * 24 * 3600  # 30 dias
 
@@ -268,9 +275,10 @@ def contar_provas():
 # ------------------------------------------------------------------ redacoes
 def registrar_redacao_pendente(user_id, nome_usuario, tema, titulo_prova):
     """Quando um aluno logado entrega uma prova que tinha redacao,
-    a redacao entra na fila de pendentes do painel de admin, para
-    o Erick contratar corretores depois. A correcao humana ainda
-    NAO esta ativa: isto e so a fila."""
+    a redacao entra na fila de pendentes do painel de admin.
+    Ela fica pendente porque a IA ainda nao a corrigiu: a redacao
+    so e corrigida quando o aluno envia a foto da folha em
+    /corrigir_redacao. NAO ha corretor humano para pegar a fila."""
     if not user_id or not tema:
         return None
     registro = {
@@ -280,6 +288,8 @@ def registrar_redacao_pendente(user_id, nome_usuario, tema, titulo_prova):
         "tema": tema,
         "titulo_prova": titulo_prova,
         "status": "pendente",
+        "motivo": ("Aguardando o envio da foto da redacao para a IA "
+                   "corrigir. Nao ha corretor humano."),
         "data": time.strftime("%Y-%m-%d %H:%M"),
     }
     redacoes = _carregar_json(ARQ_REDACOES, [])
@@ -293,29 +303,61 @@ def listar_redacoes_pendentes():
     return [r for r in redacoes if r.get("status") == "pendente"]
 
 
-# ------------------------------------------------------------------ corretores
-def listar_corretores():
-    return _carregar_json(ARQ_CORRETORES, [])
+# ------------------------------------------------------------------ corretor por IA
+# NAO ha corretor humano: a correcao e feita por IA.
+# - Provas objetivas: correcao automatica pelo gabarito, sem custo extra.
+# - Redacao por foto: IA com visao (GPT-5, ~US$ 0,019/redacao), com
+#   limite mensal por plano (Aluno 4, Professor 10, Concurseiro 4)
+#   e teto diario global sem login. Cada redacao corrigida pela IA
+#   fica registrada em redacoes_corrigidas.json, para o painel de
+#   admin mostrar quantas ja foram corrigidas neste mes.
+REDACAO_CUSTO_USD = 0.019
+REDACAO_LIMITES_MENSAIS = {"aluno": 4, "professor": 10, "concurseiro": 4}
 
 
-def adicionar_corretor(nome, email, especialidade=""):
-    nome = (nome or "").strip()
-    email = (email or "").strip().lower()
-    if len(nome) < 2:
-        return None, "Informe o nome do corretor."
-    if "@" not in email:
-        return None, "Informe um e-mail valido."
-    corretores = listar_corretores()
-    if any(c.get("email", "").lower() == email for c in corretores):
-        return None, "Esse corretor ja esta na lista."
-    corretor = {
+def registrar_redacao_corrigida_pela_ia(user_id, tema, plano, nota,
+                                        modelo="gpt-5"):
+    """Registra uma redacao corrigida pela IA (depois de /corrigir_redacao
+    devolver a nota). Devolve o registro salvo."""
+    registro = {
         "id": uuid.uuid4().hex[:8],
-        "nome": nome,
-        "email": email,
-        "especialidade": (especialidade or "").strip(),
-        "status": "a contratar",
+        "user_id": user_id,
+        "tema": (tema or "").strip()[:120] or "Redacao",
+        "plano": (plano or "aluno").strip().lower(),
+        "nota": nota,
+        "modelo": modelo,
+        "corrigido_por": "IA (GPT-5 com visao)",
+        "custo_estimado_usd": REDACAO_CUSTO_USD,
+        "mes": time.strftime("%Y-%m"),
         "data": time.strftime("%Y-%m-%d %H:%M"),
     }
-    corretores.append(corretor)
-    _salvar_json(ARQ_CORRETORES, corretores)
-    return corretor, None
+    corrigidas = _carregar_json(ARQ_REDACOES_CORRIGIDAS, [])
+    corrigidas.append(registro)
+    _salvar_json(ARQ_REDACOES_CORRIGIDAS, corrigidas)
+    return registro
+
+
+def contar_redacoes_corrigidas_mes(mes=None):
+    """Quantas redacoes a IA ja corrigiu neste mes (ou no mes dado).
+    Sem dados registrados, devolve 0."""
+    mes = mes or time.strftime("%Y-%m")
+    corrigidas = _carregar_json(ARQ_REDACOES_CORRIGIDAS, [])
+    return len([r for r in corrigidas if r.get("mes") == mes])
+
+
+def resumo_corretor_ia():
+    """Dados do bloco 'Corretor por IA' do painel de admin."""
+    corrigidas_mes = contar_redacoes_corrigidas_mes()
+    return {
+        "tipo": "IA (sem corretor humano)",
+        "modelo_redacao": os.getenv("REDACAO_MODEL", "gpt-5"),
+        "custo_estimado_usd_por_redacao": REDACAO_CUSTO_USD,
+        "custo_estimado_mes_usd": round(corrigidas_mes * REDACAO_CUSTO_USD, 3),
+        "limites_mensais": dict(REDACAO_LIMITES_MENSAIS),
+        "limite_diario_sem_login": int(os.getenv("REDACAO_LIMITE_DIA", "20")),
+        "corrigidas_mes": corrigidas_mes,
+        "corrigidas_total": len(_carregar_json(ARQ_REDACOES_CORRIGIDAS, [])),
+        "chave_configurada": bool(os.getenv("OPENAI_API_KEY", "").strip()),
+        "provas_objetivas": ("Correcao automatica pelo gabarito, "
+                             "sem custo extra."),
+    }

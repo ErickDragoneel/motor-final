@@ -31,22 +31,26 @@ input{width:100%;padding:11px;border:2px solid #e2e8f0;border-radius:8px;font-si
 <div class="numero"><div class="valor" id="nUsuarios">—</div><div class="rotulo">Usuários cadastrados</div></div>
 <div class="numero"><div class="valor" id="nProvas">—</div><div class="rotulo">Provas entregues</div></div>
 <div class="numero"><div class="valor" id="nRedacoes">—</div><div class="rotulo">Redações pendentes</div></div>
-<div class="numero"><div class="valor" id="nCorretores">—</div><div class="rotulo">Corretores na lista</div></div>
+<div class="numero"><div class="valor" id="nRedacoesIA">—</div><div class="rotulo">Redações corrigidas pela IA (mês)</div></div>
 </div></div>
 
-<div class="card"><h3>📝 Redações pendentes de correção</h3>
-<p style="font-size:13px;color:#64748b;margin-top:6px">Quando um aluno logado entrega uma prova com redação, ela entra aqui. A correção humana ainda não está ativa — esta é a fila para o Erick contratar corretores.</p>
-<div id="listaRedacoes"></div></div>
+<div class="card"><h3>🤖 Corretor por IA</h3>
+<p style="font-size:13px;color:#64748b;margin-top:6px">Não há corretor humano nem contratação de corretores: a correção é feita por IA.</p>
+<table>
+<tr><th>Correção</th><th>Como funciona</th></tr>
+<tr><td><b>Provas objetivas</b></td><td>Correção automática pelo gabarito, sem custo extra.</td></tr>
+<tr><td><b>Redação por foto</b></td><td>IA com visão (<span id="iaModelo">—</span>), nota ENEM 0 a 1000 por competência. Custo estimado: <span id="iaCusto">—</span> por redação.</td></tr>
+<tr><td><b>Limites por mês</b></td><td id="iaLimites">—</td></tr>
+<tr><td><b>Teto diário sem login</b></td><td id="iaLimiteDia">—</td></tr>
+<tr><td><b>Redações corrigidas pela IA neste mês</b></td><td id="iaCorrigidasMes">—</td></tr>
+<tr><td><b>Custo estimado neste mês</b></td><td id="iaCustoMes">—</td></tr>
+<tr><td><b>Chave da IA configurada</b></td><td id="iaChave">—</td></tr>
+</table>
+<p style="font-size:13px;color:#64748b;margin-top:8px">Se a chave não estiver configurada, a IA não corrige e a redação fica pendente — configure a OPENAI_API_KEY no Render, em Environment.</p></div>
 
-<div class="card"><h3>👨‍🏫 Corretores — para contratar</h3>
-<p style="font-size:13px;color:#64748b;margin-top:6px">Lista de corretores de redação e de provas que o Erick vai contratar. Adicione quem já estiver conversando.</p>
-<div id="listaCorretores"></div>
-<form id="formCorretor">
-<label>Nome do corretor</label><input id="cNome" required placeholder="Ex: Maria Silva">
-<label>E-mail</label><input id="cEmail" type="email" required placeholder="corretor@exemplo.com">
-<label>Especialidade (opcional)</label><input id="cEsp" placeholder="Ex: Redação ENEM, Português, Matemática">
-<button class="btn" type="submit" id="btnC">ADICIONAR CORRETOR</button>
-</form></div>
+<div class="card"><h3>📝 Redações pendentes de correção</h3>
+<p style="font-size:13px;color:#64748b;margin-top:6px">Quando um aluno logado entrega uma prova com redação, ela entra aqui. A correção é da IA: a redação só é corrigida quando o aluno envia a foto da folha. Se ficar pendente, é porque a IA ainda não corrigiu — sem chave configurada, erro na correção ou limite atingido. Não há corretor humano para pegar a fila.</p>
+<div id="listaRedacoes"></div></div>
 </div>
 <script>
 function token(){ return localStorage.getItem('bp_token') || ''; }
@@ -63,25 +67,19 @@ async function carregar(){
   document.getElementById('nUsuarios').textContent = d.usuarios;
   document.getElementById('nProvas').textContent = d.provas_entregues;
   document.getElementById('nRedacoes').textContent = d.redacoes_pendentes;
-  document.getElementById('nCorretores').textContent = d.corretores;
+  document.getElementById('nRedacoesIA').textContent = d.corretor_ia.corrigidas_mes;
+  document.getElementById('iaModelo').textContent = d.corretor_ia.modelo_redacao;
+  document.getElementById('iaCusto').textContent = 'US$ ' + d.corretor_ia.custo_estimado_usd_por_redacao.toFixed(3);
+  document.getElementById('iaLimites').textContent = 'Aluno ' + d.corretor_ia.limites_mensais.aluno + '/mês · Professor ' + d.corretor_ia.limites_mensais.professor + '/mês · Concurseiro ' + d.corretor_ia.limites_mensais.concurseiro + '/mês';
+  document.getElementById('iaLimiteDia').textContent = d.corretor_ia.limite_diario_sem_login + ' por dia';
+  document.getElementById('iaCorrigidasMes').textContent = d.corretor_ia.corrigidas_mes + ' redações';
+  document.getElementById('iaCustoMes').textContent = 'US$ ' + d.corretor_ia.custo_estimado_mes_usd.toFixed(3);
+  document.getElementById('iaChave').textContent = d.corretor_ia.chave_configurada ? 'Sim — IA pronta para corrigir' : 'Não — configure a OPENAI_API_KEY no Render';
   const lr = document.getElementById('listaRedacoes');
-  lr.innerHTML = d.redacoes.length ? '<table><tr><th>Aluno</th><th>Tema</th><th>Prova</th><th>Data</th></tr>' +
-    d.redacoes.map(function(x){ return '<tr><td>' + esc(x.nome) + '</td><td>' + esc(x.tema) + '</td><td>' + esc(x.titulo_prova) + '</td><td>' + esc(x.data) + '</td></tr>'; }).join('') + '</table>'
+  lr.innerHTML = d.redacoes.length ? '<table><tr><th>Aluno</th><th>Tema</th><th>Prova</th><th>Data</th><th>Motivo</th></tr>' +
+    d.redacoes.map(function(x){ return '<tr><td>' + esc(x.nome) + '</td><td>' + esc(x.tema) + '</td><td>' + esc(x.titulo_prova) + '</td><td>' + esc(x.data) + '</td><td>' + esc(x.motivo || 'Aguardando a IA corrigir (foto da redação ainda não enviada).') + '</td></tr>'; }).join('') + '</table>'
     : '<p class="vazio">Nenhuma redação pendente por enquanto.</p>';
-  const lc = document.getElementById('listaCorretores');
-  lc.innerHTML = d.corretores_lista.length ? '<table><tr><th>Nome</th><th>E-mail</th><th>Especialidade</th><th>Status</th></tr>' +
-    d.corretores_lista.map(function(x){ return '<tr><td>' + esc(x.nome) + '</td><td>' + esc(x.email) + '</td><td>' + esc(x.especialidade || '—') + '</td><td>' + esc(x.status) + '</td></tr>'; }).join('') + '</table>'
-    : '<p class="vazio">Nenhum corretor na lista ainda.</p>';
 }
-document.getElementById('formCorretor').addEventListener('submit', async function(e){
-  e.preventDefault();
-  const btn = document.getElementById('btnC'); btn.disabled = true; btn.innerText = 'ADICIONANDO...';
-  const r = await fetch('/api/admin/corretores', {method: 'POST', headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token()},
-    body: JSON.stringify({nome: document.getElementById('cNome').value, email: document.getElementById('cEmail').value, especialidade: document.getElementById('cEsp').value})});
-  const d = await r.json();
-  if (d.erro) { alert(d.erro); } else { document.getElementById('cNome').value = ''; document.getElementById('cEmail').value = ''; document.getElementById('cEsp').value = ''; carregar(); }
-  btn.disabled = false; btn.innerText = 'ADICIONAR CORRETOR';
-});
 carregar();
 </script>
 </body></html>

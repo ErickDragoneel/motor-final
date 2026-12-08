@@ -14,6 +14,21 @@
 > **Não desfeito:** a correção da regra de cobertura do ENEM (45 questões: pelo menos 20 subtipos, no máximo 6 do mesmo, com até 3 tentativas) continua valendo — o erro "23 subtipos em 45 questões" não volta. Todo o resto da v4 continua: ENEM completo, aluno/concurso respondendo no site, gabarito equilibrado, Base Curricular removida (só 3 plataformas), concurso por banca, professor com dificuldade modulada, nenhuma chave no código.
 >
 > **Observação:** nesta mesma pasta também entrou, por trabalho paralelo, o login/cadastro da versão profissional (`auth.py`, `/login`, `/cadastro`, `/historico`, painel de admin). Ele não faz parte desta atualização do estuda.com, mas já está incluído no zip porque o `app.py` o importa — não remova esses arquivos.
+>
+> **ATUALIZAÇÃO da v4 (08/12/2026, SEM criar v5) — correção de prova por foto para o professor**
+>
+> O Erick perguntou como vai funcionar mandar foto quando fizer login — se o professor vai poder mandar foto das provas, dividir por turmas, dar a nota e mostrar onde cada questão ficou errada. Até aqui a v4 só tinha correção de **redação** por foto (para o aluno). Agora o **professor logado** também corrige **prova objetiva por foto**, na página **`/corrigir-provas`** (link novo na página do Professor e no cartão "Sou Professor" da inicial):
+>
+> 1. **Como o professor usa, passo a passo:** (1) faz login; (2) abre "📸 Corrigir provas por foto"; (3) digita o nome da turma (ex.: 7º ano A — ele cria o nome, e as turmas já corrigidas aparecem para escolher); (4) escolhe qual prova aquela foto corresponde — toda prova gerada no site já aparece na lista com o gabarito guardado (o gabarito passa a ser salvo em `provas_professor.json` toda vez que uma prova é gerada em `/gerar_prova`, `/gerar_aluno` ou `/gerar_concurso`); se a prova foi feita fora do site, ele digita o gabarito (ex.: `A B C D E`) e salva; (5) digita o nome do aluno e o bimestre (1º a 4º); (6) tira a foto do cartão-resposta ou da folha de respostas e envia.
+> 2. **O que a IA faz:** a IA com visão (o mesmo modelo da redação, GPT-5, mesma chave — sem custo novo de chave, só o custo por foto) lê as letras marcadas (A–E) na foto, compara com o gabarito guardado e devolve **nota de 0 a 1000** (padrão ENEM), **acertos e erros** e, **questão por questão**, a resposta marcada e a certa, mostrando onde o aluno errou. A foto **não fica guardada** no servidor — só o resultado da leitura.
+> 3. **Resultado por turma:** embaixo, na mesma página, ficam as **turmas** do professor, com a **média da turma** e a **média por bimestre** (para comparar do 1º ao 4º bimestre). Clicando numa turma, aparecem os alunos com a média de cada um; clicando num aluno, aparecem as correções dele com o detalhe questão por questão. Tudo fica salvo em `correcoes_prova.json` (JSON local, como o `historico.json`), por turma/prova/bimestre, para consultar depois.
+> 4. **Foto ilegível — sem nota inventada:** se a foto estiver escura, tremida, desfocada ou cortada, ou se alguma resposta não puder ser lida com certeza, a questão vai para **"não lidas"**: **não há nota, o resultado NÃO é salvo na turma** e a tela mostra claramente **quais questões não foram lidas** e pede para **enviar a foto de novo**. A IA nunca inventa letra nem nota para questão não lida. Sem chave configurada, devolve erro claro (não inventa nota).
+>
+> Novos endpoints (`app.py`): `POST /corrigir_prova_foto` (multipart: `arquivo`, `turma`, `prova_id` ou `gabarito`, `aluno`, `bimestre`, `token` — exige login); `GET /api/provas-professor` (provas guardadas, sem expor as letras do gabarito); `POST /api/provas-professor` (salva prova com gabarito digitado); `GET /api/turmas` (turmas com média geral e por bimestre); `GET /api/turma/{nome}` (alunos e correções com detalhe por questão). Arquivos novos: `corrigir_provas.html`, `provas_professor.json`, `correcoes_prova.json` (vazios no zip).
+>
+> **Como testar (sem chave real, com IA simulada):** defina `CORRECAO_PROVA_SIMULADA=ok` e rode o teste `teste_correcao_prova_foto.py` (8 testes: criar prova com gabarito digitado `A B C D E`; corrigir foto simulada — 3 certas, 2 erradas, nota 600; lista de turmas com média 600; detalhe da turma com o aluno e o erro questão por questão; foto ilegível sem nota e sem salvar; correção sem login recusada; gabarito inválido recusado; página `/corrigir-provas` 200). Com `CORRECAO_PROVA_SIMULADA=ilegivel`, a mesma foto simulada volta como ilegível. Com chave real: gere uma prova no Professor, imprima, aplique, fotografe um cartão-resposta e corrija na página — confira a nota, o detalhe por questão e a turma salva.
+>
+> **Não desfeito:** tudo o resto da v4 continua — ENEM completo, aluno/concurso respondendo no site, gabarito equilibrado, Base Curricular removida (só 3 plataformas), concurso por banca, professor com dificuldade modulada, Raio-X, banco ENEM, correção de redação por foto por IA (não humana), login/cadastro com admins Erick e Bita, e nenhuma chave de API ou senha no código.
 
 
 Esta versão atende ao feedback do Erick depois de testar a v3 com um
@@ -379,30 +394,49 @@ partir de agora o site já tem cadastro, login e painel de admin.
 - No Render, coloque essas variáveis em **Environment** — nunca no
   código nem no Git.
 
+### Correção de conceito (08/12/2026 — continua sendo v4)
+
+O corretor **não é humano**: é uma **IA para correção de provas e
+de redação**. O Erick **não vai contratar corretores humanos**. A
+lista de corretores para contratar foi removida do painel, do
+`auth.py` e das rotas — no lugar entrou o bloco "Corretor por IA"
+(abaixo). A fila de redações pendentes continua, mas é a fila da
+IA, não de um humano.
+
 ### Painel de admin (`/admin`) — só Erick e Bita entram
 
 - **Resumo:** quantos usuários cadastrados, quantas provas foram
-  entregues, quantas redações estão pendentes e quantos corretores
-  estão na lista.
+  entregues, quantas redações estão pendentes e quantas redações a
+  IA já corrigiu neste mês.
+- **Corretor por IA:** não há corretor humano nem contratação de
+  corretores. As provas objetivas têm correção automática pelo
+  gabarito, sem custo extra. A redação por foto é corrigida pela
+  IA com visão (GPT-5, ~US$ 0,019 por redação), com limite de
+  4 redações/mês no plano Aluno, 10/mês no Professor e 4/mês no
+  Concurseiro, e teto diário global de 20 sem login. O painel
+  mostra o modelo, o custo por redação, os limites, quantas
+  redações a IA já corrigiu neste mês e o custo estimado do mês,
+  e se a chave da IA está configurada.
 - **Redações pendentes de correção:** quando um aluno logado entrega
-  uma prova com redação, ela entra nesta fila. A correção humana
-  **ainda não está ativa** — esta é a fila para o Erick contratar
-  corretores depois. Quem tenta abrir o painel sem ser admin vê
+  uma prova com redação, ela entra nesta fila. A correção é da IA:
+  a redação só é corrigida quando o aluno envia a foto da folha.
+  Se ficar pendente, é porque a IA ainda não corrigiu — sem chave
+  configurada, erro na correção ou limite atingido — e o painel
+  mostra o motivo. Quem tenta abrir o painel sem ser admin vê
   "Acesso negado" (testado).
-- **Corretores — para contratar:** lista de corretores de redação e
-  de provas, com nome, e-mail e especialidade. O admin adiciona
-  quem já estiver conversando. **Não foi implementado pagamento
-  nem contratação agora** — é só a lista, para organizar.
 
 ### Arquivos novos (tudo na v4)
 
 - `auth.py` — login, cadastro, token, hash de senha, admins,
-  histórico, redações pendentes e corretores (só stdlib, sem
-  dependência nova no `requirements.txt`).
+  histórico, redações pendentes e registro das redações corrigidas
+  pela IA (só stdlib, sem dependência nova no `requirements.txt`).
+  Não há lista de corretores humanos: o corretor é uma IA.
 - `login.html`, `cadastro.html`, `admin.html`, `historico.html`.
 - `usuarios.json` (contas), `historico.json` (resultados por
-  conta), `redacoes.json` (fila de redações), `corretores.json`
-  (lista de corretores). São arquivos JSON locais — funcionam no
+  conta), `redacoes.json` (fila de redações), `redacoes_corrigidas.json`
+  (redações já corrigidas pela IA, com nota e modelo). O arquivo
+  `corretores.json` da versão anterior fica vazio e não é mais
+  usado — não há contratação de corretores humanos. São arquivos JSON locais — funcionam no
   Render, mas se o serviço for recriado do zero eles voltam vazios.
   No lançamento (fevereiro/2027), o ideal é trocar por um banco
   de dados de verdade (PostgreSQL).

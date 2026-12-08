@@ -33,6 +33,17 @@ Versao v4 (dez/2026) - prova interativa no site:
   CORRECAO DE REDACAO ENEM 0-1000 POR FOTO (GPT-5 com visao, 2 passos:
   transcricao literal mostrada antes, depois correcao por competencia
   em JSON). Videoaula e cronograma NAO entram (fora do escopo).
+- ATUALIZACAO da v4 (08/12/2026, SEM criar v5) - CORRECAO DE PROVA
+  POR FOTO PARA O PROFESSOR: o professor logado fotografa o
+  cartao-resposta/folha de respostas do aluno, a IA com visao le as
+  letras marcadas (A-E), compara com o gabarito guardado da prova
+  gerada no site (ou digitado) e devolve nota 0-1000, acertos/erros
+  e, questao por questao, onde o aluno errou. Resultados salvos por
+  turma/prova em correcoes_prova.json (JSON local, como o historico),
+  com media da turma e comparacao do 1o ao 4o bimestre. Se a foto
+  estiver ilegivel ou alguma resposta nao puder ser lida, a questao
+  vai para "nao_lidas", NAO entra na nota e o professor recebe o
+  pedido de enviar a foto de novo - a IA NUNCA inventa nota.
 - CORRECAO da v4 (08/12/2026, SEM criar v5): a regra de cobertura
   da v2 exigia 1 subtipo diferente por questao e no maximo 2
   repeticoes, o que e impossivel numa area de 45 questoes do ENEM
@@ -529,6 +540,7 @@ def sitemap():
 <url><loc>https://www.bancodeprovasbrasil.com.br/</loc><priority>1.0</priority></url>
 <url><loc>https://www.bancodeprovasbrasil.com.br/gerador</loc><priority>0.9</priority></url>
 <url><loc>https://www.bancodeprovasbrasil.com.br/professor</loc><priority>0.9</priority></url>
+<url><loc>https://www.bancodeprovasbrasil.com.br/corrigir-provas</loc><priority>0.8</priority></url>
 <url><loc>https://www.bancodeprovasbrasil.com.br/aluno</loc><priority>0.8</priority></url>
 <url><loc>https://www.bancodeprovasbrasil.com.br/concurso</loc><priority>0.8</priority></url>
 </urlset>"""
@@ -1444,13 +1456,27 @@ def _responder_enem(modo):
 
 
 def _responder_geracao(materia, nivel, tema, quantidade, adaptada,
-                       perfil_banca=None):
+                       perfil_banca=None, origem="professor"):
     prova_final, gabarito, contagem, subtipos = _gerar_prova_completa(
         materia, nivel, tema, quantidade, adaptada,
         perfil_banca=perfil_banca,
     )
     with open(BASE_DIR / "prova_final.txt", "w", encoding="utf-8") as f:
         f.write(prova_final)
+    # Correcao por foto (v4): guarda o gabarito desta prova gerada
+    # no site, para a IA comparar depois com as respostas lidas na
+    # foto do cartao-resposta. Sem isso, o professor teria de digitar
+    # o gabarito toda vez. Nunca quebra a geracao: se nao der para
+    # guardar, a prova sai do mesmo jeito.
+    try:
+        letras = re.findall(r"(?m)^\d+\s*-\s*([A-E])\s*$", gabarito)
+        if letras:
+            _salvar_prova_professor(
+                f"{materia} - {nivel}" + (f" - {tema}" if tema else ""),
+                letras, materia=materia, nivel=nivel, tema=tema,
+                origem=origem)
+    except Exception:
+        pass
     return {
         "prova": prova_final,
         "gabarito": gabarito,
@@ -1485,7 +1511,8 @@ def gerar_aluno(materia: str, quantidade: int = 10, nivel: str = "Médio"):
             quantidade = 1
         if quantidade > MAX_QUESTOES:
             quantidade = MAX_QUESTOES
-        return _responder_geracao(materia, nivel, "", quantidade, False)
+        return _responder_geracao(materia, nivel, "", quantidade, False,
+                                  origem="aluno")
     except Exception as e:
         return {"erro": str(e), "prova": ""}
 
@@ -1499,7 +1526,7 @@ def gerar_concurso(materia: str, quantidade: int = 20, banca: str = "CESPE"):
             quantidade = MAX_QUESTOES
         return _responder_geracao(
             materia, f"Concurso - {banca}", tema, quantidade, False,
-            perfil_banca=_perfil_banca(banca))
+            perfil_banca=_perfil_banca(banca), origem="concurso")
     except Exception as e:
         return {"erro": str(e), "prova": ""}
 
@@ -1801,6 +1828,14 @@ async def corrigir_redacao(arquivo: UploadFile = File(...),
             notas.append(max(0, min(200, valor)))
         nota_total = sum(notas)
         _REDACAO_CONTADOR["total"] += 1
+        # Registo persistente para o painel de admin contar quantas
+        # redacoes a IA ja corrigiu neste mes (o contador em memoria
+        # some quando o servidor reinicia; este arquivo nao).
+        try:
+            auth_mod.registrar_redacao_corrigida_pela_ia(
+                None, tema, plano_norm, nota_total, REDACAO_MODELO)
+        except Exception:
+            pass
         return {
             "transcricao": transcricao,
             "nota": nota_total,
@@ -1821,6 +1856,539 @@ async def corrigir_redacao(arquivo: UploadFile = File(...),
         return {"erro": str(e)}
     except Exception as e:
         return {"erro": f"Nao foi possivel corrigir a redacao: {e}"}
+
+
+# --------------------------- CORRECAO DE PROVA POR FOTO (v4, professor)
+# Nova na v4 (08/12/2026, SEM criar v5): o professor LOGADO fotografa
+# o cartao-resposta ou a folha de respostas do aluno e a IA com visao
+# (o mesmo modelo da correcao de redacao, GPT-5) le as letras marcadas
+# (A-E), compara com o gabarito guardado da prova e devolve nota
+# 0-1000, acertos/erros e, questao por questao, onde o aluno errou.
+# Os resultados ficam salvos por turma/prova em correcoes_prova.json
+# (JSON local, como o historico), para consultar depois e comparar
+# do 1o ao 4o bimestre. O gabarito das provas geradas no site fica
+# guardado em provas_professor.json (toda prova impressa gerada em
+# /gerar_prova, /gerar_aluno ou /gerar_concurso e salva ali, com o
+# gabarito); o professor tambem pode digitar o gabarito de uma prova
+# feita fora do site.
+# Regra de ouro: se a foto estiver ilegivel ou alguma resposta nao
+# puder ser lida com certeza, a questao vai para "nao_lidas", NAO
+# entra na nota e o professor recebe o pedido de enviar a foto de
+# novo. A IA NUNCA inventa letra nem nota para questao nao lida, e
+# uma correcao incompleta NAO e salva na lista da turma.
+# Sem chave configurada, devolve erro claro (nao inventa nota).
+# As fotos NAO sao guardadas no servidor (so o resultado da leitura).
+# Teste sem chave real: CORRECAO_PROVA_SIMULADA=ok (le as respostas:
+# as 3 primeiras certas e as demais erradas) ou =ilegivel (foto
+# ilegivel, sem nota). So vale quando a variavel esta definida.
+CORRECAO_PROVA_MODELO = os.getenv("CORRECAO_PROVA_MODEL", REDACAO_MODELO)
+CORRECAO_PROVA_TAMANHO_MAX_MB = 10
+ARQ_PROVAS_PROFESSOR = BASE_DIR / "provas_professor.json"
+ARQ_CORRECOES_PROVA = BASE_DIR / "correcoes_prova.json"
+BIMESTRES = ["1º bimestre", "2º bimestre", "3º bimestre", "4º bimestre"]
+
+
+def _carregar_json_local(caminho, padrao):
+    """Le um JSON local (lista ou dicionario) ou devolve o padrao."""
+    try:
+        if not caminho.exists():
+            return padrao
+        dados = json.loads(caminho.read_text(encoding="utf-8"))
+        return dados if isinstance(dados, type(padrao)) else padrao
+    except Exception:
+        return padrao
+
+
+def _salvar_json_local(caminho, dados):
+    caminho.write_text(
+        json.dumps(dados, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _salvar_prova_professor(titulo, gabaritos, materia="", nivel="",
+                            tema="", origem="professor"):
+    """Guarda uma prova gerada no site com o gabarito, para a
+    correcao por foto poder comparar depois. Devolve o registro."""
+    provas = _carregar_json_local(ARQ_PROVAS_PROFESSOR, [])
+    registro = {
+        "id": uuid.uuid4().hex[:12],
+        "titulo": titulo,
+        "materia": materia,
+        "nivel": nivel,
+        "tema": tema,
+        "origem": origem,
+        "total": len(gabaritos),
+        "gabaritos": [str(g).strip().upper() for g in gabaritos],
+        "criado_em": time.strftime("%Y-%m-%d %H:%M"),
+    }
+    provas.append(registro)
+    _salvar_json_local(ARQ_PROVAS_PROFESSOR, provas)
+    return registro
+
+
+def _buscar_prova_professor(prova_id):
+    for prova in _carregar_json_local(ARQ_PROVAS_PROFESSOR, []):
+        if prova.get("id") == prova_id:
+            return prova
+    return None
+
+
+def _listar_provas_professor():
+    """Provas guardadas, da mais recente para a mais antiga, SEM as
+    letras do gabarito (o gabarito so e usado no servidor, na hora
+    de corrigir)."""
+    provas = _carregar_json_local(ARQ_PROVAS_PROFESSOR, [])
+    return [{
+        "id": p.get("id"),
+        "titulo": p.get("titulo"),
+        "materia": p.get("materia"),
+        "nivel": p.get("nivel"),
+        "tema": p.get("tema"),
+        "origem": p.get("origem"),
+        "total": p.get("total"),
+        "criado_em": p.get("criado_em"),
+    } for p in reversed(provas)]
+
+
+def _parse_gabarito_manual(texto):
+    """Le um gabarito digitado pelo professor. Aceita 'A B C D E',
+    'ABCDE', '1-A 2-B' ou uma letra por linha. Devolve a lista de
+    letras ou None se nao houver nenhuma letra valida."""
+    if not texto:
+        return None
+    letras = re.findall(r"\b([A-E])\b", str(texto).upper())
+    if not letras:
+        letras = list(re.sub(r"[^A-E]", "", str(texto).upper()))
+    return letras or None
+
+
+def _ler_respostas_foto(client, imagem_b64, content_type, total):
+    """IA com visao le as letras marcadas no cartao-resposta.
+
+    Devolve {"legivel": bool, "motivo": str, "aluno_foto": str,
+    "respostas": {"1": "A", ...}, "nao_lidas": [n...]}. So entra em
+    "respostas" a letra CLARAMENTE marcada; duvida vai para
+    "nao_lidas" e nunca e inventada. Foto ilegivel -> legivel False.
+    """
+    url_imagem = f"data:{content_type};base64,{imagem_b64}"
+    prompt = (
+        "Voce esta lendo um cartao-resposta ou folha de respostas de "
+        "uma prova objetiva, com questoes numeradas de 1 a "
+        f"{total}, cada uma com as alternativas A, B, C, D e E. "
+        "Leia a letra MARCADA em cada questao (o X, o circulo "
+        "preenchido ou a letra assinalada). Regras obrigatorias: "
+        "1) So inclua uma questao em 'respostas' se a letra marcada "
+        "estiver CLARAMENTE visivel; "
+        "2) Se a marca estiver apagada, borrada, cortada, com duas "
+        "letras marcadas ou voce nao tiver certeza, coloque o numero "
+        "da questao em 'nao_lidas' e NAO invente nenhuma letra para "
+        "ela; "
+        "3) Se a foto estiver escura, tremida, desfocada ou cortada a "
+        "ponto de nao dar para ler o cartao, devolva legivel=false e "
+        "explique o motivo em 'motivo'; "
+        "4) Se conseguir ler o nome do aluno escrito na folha, "
+        "coloque em 'aluno_foto', senao deixe vazio. "
+        "Devolva SOMENTE JSON, exatamente neste formato: "
+        '{"legivel": true, "motivo": "", "aluno_foto": "", '
+        '"respostas": {"1": "A", "2": "B"}, "nao_lidas": [], '
+        '"observacao": ""}.'
+    )
+    r = _chamar_visao(client, CORRECAO_PROVA_MODELO, [{
+        "role": "user",
+        "content": [
+            {"type": "text", "text": prompt},
+            {"type": "image_url", "image_url": {"url": url_imagem}},
+        ],
+    }], max_tokens=2000, usar_json=True)
+    try:
+        return json.loads(r.choices[0].message.content or "{}")
+    except Exception:
+        return {
+            "legivel": False,
+            "motivo": ("A IA nao devolveu a leitura em formato valido. "
+                       "Envie a foto novamente."),
+            "respostas": {},
+            "nao_lidas": list(range(1, total + 1)),
+        }
+
+
+def _ler_respostas_foto_simulada(gabaritos):
+    """Leitura SIMULADA, sem chave real, so para teste.
+
+    - CORRECAO_PROVA_SIMULADA=ok: le todas as respostas; as 3
+      primeiras certas e as demais erradas (troca a letra).
+    - CORRECAO_PROVA_SIMULADA=ilegivel: foto ilegivel, nada lido.
+    A variavel e lida na hora da chamada, para o teste poder trocar
+    o modo sem reiniciar o servidor."""
+    total = len(gabaritos)
+    if os.getenv("CORRECAO_PROVA_SIMULADA", "").strip().lower() == "ilegivel":
+        return {
+            "legivel": False,
+            "motivo": ("Foto simulada ilegivel (teste): imagem escura e "
+                       "desfocada, nao da para ler o cartao-resposta."),
+            "aluno_foto": "",
+            "respostas": {},
+            "nao_lidas": list(range(1, total + 1)),
+            "observacao": ("Simulacao de teste "
+                           "(CORRECAO_PROVA_SIMULADA=ilegivel)."),
+        }
+    respostas = {}
+    for i, correta in enumerate(gabaritos, start=1):
+        if i <= 3:
+            respostas[str(i)] = correta
+        else:
+            # Letra errada: a proxima do alfabeto (E vira A).
+            respostas[str(i)] = LETRAS[
+                (LETRAS.index(correta) + 1) % len(LETRAS)]
+    return {
+        "legivel": True,
+        "motivo": "",
+        "aluno_foto": "",
+        "respostas": respostas,
+        "nao_lidas": [],
+        "observacao": ("Simulacao de teste (CORRECAO_PROVA_SIMULADA=ok): "
+                       "3 primeiras certas, demais erradas."),
+    }
+
+
+def _salvar_correcao_prova(user_id, turma, prova, bimestre, aluno,
+                           total, acertos, nota, detalhes):
+    """Salva o resultado corrigido por turma/prova (JSON local)."""
+    registro = {
+        "id": uuid.uuid4().hex[:8],
+        "user_id": user_id,
+        "turma": turma,
+        "prova_id": prova.get("id"),
+        "prova_titulo": prova.get("titulo"),
+        "bimestre": bimestre,
+        "aluno": aluno,
+        "total": total,
+        "acertos": acertos,
+        "erros": total - acertos,
+        "nota": nota,
+        "detalhes": detalhes,
+        "data": time.strftime("%Y-%m-%d %H:%M"),
+    }
+    correcoes = _carregar_json_local(ARQ_CORRECOES_PROVA, [])
+    correcoes.append(registro)
+    _salvar_json_local(ARQ_CORRECOES_PROVA, correcoes)
+    return registro
+
+
+def _media_notas(notas):
+    return round(sum(notas) / len(notas)) if notas else None
+
+
+@app.post("/corrigir_prova_foto")
+async def corrigir_prova_foto(
+    request: Request,
+    arquivo: UploadFile = File(...),
+    turma: str = Form(""),
+    prova_id: str = Form(""),
+    gabarito: str = Form(""),
+    aluno: str = Form(""),
+    bimestre: str = Form("1º bimestre"),
+    token: str = Form(""),
+):
+    """Corrige a prova objetiva de um aluno por foto do cartao-resposta.
+
+    O professor (logado) escolhe a turma, a prova gerada no site
+    (gabarito guardado) ou digita o gabarito, informa o aluno e o
+    bimestre e envia a foto. A IA com visao le as letras marcadas,
+    compara com o gabarito e devolve nota 0-1000, acertos/erros e o
+    detalhe questao por questao. Se alguma resposta nao puder ser
+    lida, NAO ha nota e o resultado NAO e salvo: a resposta pede
+    para enviar a foto de novo, listando as questoes nao lidas.
+    """
+    try:
+        usuario = _usuario_do_token(request)
+        if not usuario and token:
+            usuario = auth_mod.verificar_token(token.strip())
+        if not usuario:
+            return {"erro": ("Faca login como professor para corrigir "
+                             "provas por foto. Sem login, o resultado nao "
+                             "pode ser salvo por turma.")}
+        turma_norm = (turma or "").strip()
+        aluno_norm = (aluno or "").strip()
+        if not turma_norm:
+            return {"erro": "Digite o nome da turma (ex.: 7º ano A)."}
+        if not aluno_norm:
+            return {"erro": ("Digite o nome do aluno (pode ser o nome "
+                             "escrito na foto).")}
+        bimestre_norm = (bimestre or "").strip() or "1º bimestre"
+        if bimestre_norm not in BIMESTRES:
+            return {"erro": (f"Bimestre invalido: {bimestre_norm}. "
+                             "Escolha 1º, 2º, 3º ou 4º bimestre.")}
+        gabaritos = None
+        prova = None
+        if prova_id and prova_id.strip():
+            prova = _buscar_prova_professor(prova_id.strip())
+            if not prova:
+                return {"erro": ("Prova nao encontrada. Gere a prova no "
+                                 "site primeiro, ou digite o gabarito "
+                                 "manualmente.")}
+            gabaritos = [str(g).strip().upper()
+                         for g in (prova.get("gabaritos") or [])]
+        elif gabarito and gabarito.strip():
+            gabaritos = _parse_gabarito_manual(gabarito)
+            if not gabaritos:
+                return {"erro": ("Nao consegui ler o gabarito digitado. "
+                                 "Digite as letras separadas por espaco, "
+                                 "ex.: A B C D E.")}
+            prova = {"id": None, "titulo": "Prova com gabarito digitado"}
+        else:
+            return {"erro": ("Escolha uma prova gerada no site ou digite "
+                             "o gabarito (ex.: A B C D E).")}
+        if not gabaritos or any(g not in LETRAS for g in gabaritos):
+            return {"erro": ("O gabarito desta prova esta incompleto ou "
+                             "invalido. Gere a prova novamente ou digite "
+                             "o gabarito.")}
+        total = len(gabaritos)
+        if not (arquivo.content_type or "").startswith("image/"):
+            return {"erro": "Envie uma foto do cartao-resposta "
+                            "(imagem JPG ou PNG)."}
+        dados = await arquivo.read()
+        if len(dados) > CORRECAO_PROVA_TAMANHO_MAX_MB * 1024 * 1024:
+            return {"erro": (f"A foto e muito grande (maximo "
+                             f"{CORRECAO_PROVA_TAMANHO_MAX_MB} MB). Tire "
+                             "uma foto menor ou reduza a imagem.")}
+        if len(dados) < 1000:
+            return {"erro": ("A foto parece vazia ou corrompida. Tire "
+                             "outra foto do cartao-resposta.")}
+        # Leitura das respostas: simulada (teste, sem chave) ou IA
+        # com visao (GPT-5, mesma chave da redacao).
+        modo_simulado = os.getenv(
+            "CORRECAO_PROVA_SIMULADA", "").strip().lower()
+        if modo_simulado in ("ok", "ilegivel"):
+            leitura = _ler_respostas_foto_simulada(gabaritos)
+        else:
+            client = _get_client()
+            imagem_b64 = base64.b64encode(dados).decode("ascii")
+            leitura = _ler_respostas_foto(
+                client, imagem_b64, arquivo.content_type, total)
+        if not leitura.get("legivel", False):
+            return {
+                "erro": ("Nao consegui ler a foto. "
+                         + (leitura.get("motivo")
+                            or "Tire outra foto, com boa luz e o "
+                               "cartao-resposta inteiro visivel.")),
+                "legivel": False,
+                "motivo": leitura.get("motivo") or "",
+                "nao_lidas": (leitura.get("nao_lidas")
+                              or list(range(1, total + 1))),
+                "nota": None,
+                "turma": turma_norm,
+                "aluno": aluno_norm,
+            }
+        respostas_lidas = {}
+        for chave, valor in (leitura.get("respostas") or {}).items():
+            try:
+                numero = int(chave)
+                letra = str(valor).strip().upper()
+            except (ValueError, TypeError):
+                continue
+            if 1 <= numero <= total and letra in LETRAS:
+                respostas_lidas[numero] = letra
+        nao_lidas = set()
+        for numero in (leitura.get("nao_lidas") or []):
+            try:
+                nao_lidas.add(int(numero))
+            except (ValueError, TypeError):
+                continue
+        for numero in range(1, total + 1):
+            if numero not in respostas_lidas:
+                nao_lidas.add(numero)
+        nao_lidas = sorted(nao_lidas)
+        if nao_lidas:
+            # NAO ha nota e NAO salva: a IA nao inventa nota para
+            # questao nao lida. Mostra so o que foi lido, para o
+            # professor conferir antes de fotografar de novo.
+            lidas = {str(n): respostas_lidas[n]
+                     for n in sorted(respostas_lidas)}
+            acertos_parciais = sum(
+                1 for n, letra in respostas_lidas.items()
+                if letra == gabaritos[n - 1])
+            plural = len(nao_lidas) > 1
+            return {
+                "status": "incompleto",
+                "erro": (
+                    f"Nao consegui ler {len(nao_lidas)} "
+                    f"questao(oes) da foto: "
+                    f"{', '.join(str(n) for n in nao_lidas)}. Nenhuma "
+                    "nota foi dada para "
+                    + ("essas questoes" if plural else "essa questao")
+                    + " e o resultado NAO foi salvo. Tire outra foto, "
+                      "com boa luz e o cartao inteiro visivel, e envie "
+                      "de novo."),
+                "legivel": True,
+                "nao_lidas": nao_lidas,
+                "respostas_lidas": lidas,
+                "acertos_parciais": acertos_parciais,
+                "nota": None,
+                "turma": turma_norm,
+                "aluno": aluno_norm,
+            }
+        detalhes = []
+        acertos = 0
+        for i, correta in enumerate(gabaritos, start=1):
+            marcada = respostas_lidas[i]
+            acertou = marcada == correta
+            if acertou:
+                acertos += 1
+            detalhes.append({
+                "numero": i,
+                "marcada": marcada,
+                "correta": correta,
+                "acertou": acertou,
+            })
+        nota = round(acertos / total * 1000) if total else 0
+        registro = _salvar_correcao_prova(
+            usuario["id"], turma_norm, prova, bimestre_norm, aluno_norm,
+            total, acertos, nota, detalhes)
+        return {
+            "status": "corrigido",
+            "correcao_id": registro["id"],
+            "turma": turma_norm,
+            "prova_titulo": prova.get("titulo"),
+            "bimestre": bimestre_norm,
+            "aluno": aluno_norm,
+            "aluno_foto": leitura.get("aluno_foto") or "",
+            "total": total,
+            "acertos": acertos,
+            "erros": total - acertos,
+            "nota": nota,
+            "detalhes": detalhes,
+            "salvo": True,
+        }
+    except RuntimeError as e:
+        return {"erro": str(e)}
+    except Exception as e:
+        return {"erro": f"Nao foi possivel corrigir a prova por foto: {e}"}
+
+
+class ProvaProfessorManual(BaseModel):
+    titulo: str = ""
+    gabarito: str = ""
+
+
+@app.get("/api/provas-professor")
+def api_provas_professor(request: Request):
+    """Provas geradas no site (com gabarito guardado), para o
+    professor escolher qual prova a foto corresponde."""
+    usuario = _usuario_do_token(request)
+    if not usuario:
+        return {"erro": "Faca login para ver as provas.", "provas": []}
+    return {"provas": _listar_provas_professor()}
+
+
+@app.post("/api/provas-professor")
+def api_criar_prova_professor(request: Request, dados: ProvaProfessorManual):
+    """Salva uma prova feita fora do site, com o gabarito digitado
+    pelo professor, para corrigir por foto depois."""
+    usuario = _usuario_do_token(request)
+    if not usuario:
+        return {"erro": "Faca login para salvar uma prova."}
+    titulo = (dados.titulo or "").strip() or "Prova com gabarito digitado"
+    gabaritos = _parse_gabarito_manual(dados.gabarito)
+    if not gabaritos:
+        return {"erro": ("Digite o gabarito: as letras separadas por "
+                         "espaco, ex.: A B C D E.")}
+    if len(gabaritos) > MAX_QUESTOES:
+        return {"erro": (f"O gabarito tem {len(gabaritos)} questoes, e o "
+                         f"limite e {MAX_QUESTOES}.")}
+    registro = _salvar_prova_professor(titulo, gabaritos, origem="manual")
+    return {"prova": {
+        "id": registro["id"],
+        "titulo": registro["titulo"],
+        "total": registro["total"],
+        "criado_em": registro["criado_em"],
+    }}
+
+
+@app.get("/api/turmas")
+def api_turmas(request: Request):
+    """Turmas do professor logado, com media geral e media por
+    bimestre, para comparar do 1o ao 4o bimestre."""
+    usuario = _usuario_do_token(request)
+    if not usuario:
+        return {"erro": "Faca login para ver suas turmas.", "turmas": []}
+    correcoes = [c for c in _carregar_json_local(ARQ_CORRECOES_PROVA, [])
+                 if c.get("user_id") == usuario["id"]]
+    turmas = {}
+    for c in correcoes:
+        nome = c.get("turma") or "Sem turma"
+        grupo = turmas.setdefault(nome, {
+            "turma": nome, "correcoes": 0, "alunos": set(),
+            "notas": [], "por_bimestre": {},
+        })
+        grupo["correcoes"] += 1
+        grupo["alunos"].add(c.get("aluno"))
+        grupo["notas"].append(c.get("nota") or 0)
+        bim = c.get("bimestre") or "Sem bimestre"
+        grupo["por_bimestre"].setdefault(bim, []).append(c.get("nota") or 0)
+    lista = []
+    for nome in sorted(turmas):
+        g = turmas[nome]
+        lista.append({
+            "turma": nome,
+            "total_correcoes": g["correcoes"],
+            "total_alunos": len(g["alunos"]),
+            "media": _media_notas(g["notas"]),
+            "por_bimestre": {
+                bim: {"media": _media_notas(notas), "total": len(notas)}
+                for bim, notas in sorted(g["por_bimestre"].items())
+            },
+        })
+    return {"turmas": lista}
+
+
+@app.get("/api/turma/{nome}")
+def api_turma_detalhe(request: Request, nome: str):
+    """Detalhe de uma turma: alunos com media, e cada correcao com
+    o detalhe questao por questao (onde cada aluno errou)."""
+    usuario = _usuario_do_token(request)
+    if not usuario:
+        return {"erro": "Faca login para ver a turma.",
+                "turma": nome, "alunos": []}
+    correcoes = [c for c in _carregar_json_local(ARQ_CORRECOES_PROVA, [])
+                 if c.get("user_id") == usuario["id"]
+                 and (c.get("turma") or "") == nome]
+    alunos = {}
+    for c in correcoes:
+        alunos.setdefault(c.get("aluno") or "Sem nome", []).append(c)
+    lista_alunos = []
+    for aluno_nome in sorted(alunos):
+        regs = alunos[aluno_nome]
+        lista_alunos.append({
+            "aluno": aluno_nome,
+            "media": _media_notas([r.get("nota") or 0 for r in regs]),
+            "correcoes": [{
+                "id": r.get("id"),
+                "prova_titulo": r.get("prova_titulo"),
+                "bimestre": r.get("bimestre"),
+                "total": r.get("total"),
+                "acertos": r.get("acertos"),
+                "erros": r.get("erros"),
+                "nota": r.get("nota"),
+                "data": r.get("data"),
+                "detalhes": r.get("detalhes") or [],
+            } for r in reversed(regs)],
+        })
+    por_bimestre = {}
+    for c in correcoes:
+        por_bimestre.setdefault(
+            c.get("bimestre") or "Sem bimestre", []).append(
+                c.get("nota") or 0)
+    return {
+        "turma": nome,
+        "media_geral": _media_notas([c.get("nota") or 0 for c in correcoes]),
+        "total_correcoes": len(correcoes),
+        "total_alunos": len(alunos),
+        "por_bimestre": {
+            bim: {"media": _media_notas(v), "total": len(v)}
+            for bim, v in sorted(por_bimestre.items())
+        },
+        "alunos": lista_alunos,
+    }
 
 
 # ------------------------------------------------- PROVA INTERATIVA (v4)
@@ -2242,10 +2810,6 @@ class CadastroLogin(BaseModel):
     senha: str = ""
 
 
-class NovoCorretor(BaseModel):
-    nome: str = ""
-    email: str = ""
-    especialidade: str = ""
 
 
 def _usuario_do_token(request: Request):
@@ -2285,6 +2849,11 @@ def pagina_admin():
 @app.get("/historico")
 def pagina_historico():
     return FileResponse(BASE_DIR / "historico.html")
+
+
+@app.get("/corrigir-provas")
+def pagina_corrigir_provas():
+    return FileResponse(BASE_DIR / "corrigir_provas.html")
 
 
 @app.post("/api/cadastro")
@@ -2332,22 +2901,8 @@ def api_admin_resumo(request: Request):
         "provas_entregues": auth_mod.contar_provas(),
         "redacoes_pendentes": len(auth_mod.listar_redacoes_pendentes()),
         "redacoes": auth_mod.listar_redacoes_pendentes(),
-        "corretores": len(auth_mod.listar_corretores()),
-        "corretores_lista": auth_mod.listar_corretores(),
+        "corretor_ia": auth_mod.resumo_corretor_ia(),
     }
-
-
-@app.post("/api/admin/corretores")
-def api_admin_adicionar_corretor(request: Request,
-                                 dados: NovoCorretor):
-    _admin, erro = _exigir_admin(request)
-    if erro:
-        return {"erro": erro}
-    corretor, erro2 = auth_mod.adicionar_corretor(
-        dados.nome, dados.email, dados.especialidade)
-    if erro2:
-        return {"erro": erro2}
-    return {"corretor": corretor}
 
 
 @app.get("/api/admin/redacoes")
