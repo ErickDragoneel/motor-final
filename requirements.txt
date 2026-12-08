@@ -3,3 +3,4 @@ uvicorn
 openai
 reportlab
 python-dotenv
+python-multipart

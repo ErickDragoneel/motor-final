@@ -25,6 +25,13 @@ select,input{width:100%;padding:12px;border:2px solid #e2e8f0;border-radius:8px}
 .opcao.errada{border-color:#dc2626;background:#fef2f2}
 .resultado-box{background:#f0fdf4;border:2px solid #16a34a;border-radius:14px;padding:24px;margin-top:24px;text-align:center}
 .resultado-box .nota{font-size:44px;font-weight:900;color:#16a34a}
+.raio-x{background:#fff;border:2px solid #4f46e5;border-radius:14px;padding:20px;margin-top:20px;text-align:left}
+.raio-x h3{margin-bottom:10px}
+.raio-x table{width:100%;border-collapse:collapse;font-size:14px}
+.raio-x td,.raio-x th{padding:6px 4px;border-bottom:1px solid #e2e8f0;text-align:left}
+.raio-x .fraco{color:#dc2626;font-weight:800}
+.historico{background:#f8fafc;border:2px solid #e2e8f0;border-radius:14px;padding:20px;margin-top:20px;text-align:left;font-size:14px;line-height:1.7}
+.historico h3{margin-bottom:8px}
 .redacao{background:#fffbeb;border:2px solid #fde68a;border-radius:14px;padding:20px;margin-top:24px;white-space:pre-wrap;line-height:1.7;font-size:14px}
 footer{background:#0f172a;color:#e2e8f0;text-align:center;padding:24px 16px;border-radius:16px;margin-top:24px}
 footer a{color:#facc15;text-decoration:none;font-weight:bold}
@@ -33,6 +40,7 @@ footer a{color:#facc15;text-decoration:none;font-weight:bold}
 <label>O que você quer fazer?</label>
 <select id="modo" onchange="verificaModo()">
 <option value="simulado">Simulado por matéria</option>
+<option value="enem_real">📚 Simulado com questões reais do ENEM</option>
 <option value="dia1" selected>🔥 ENEM Completo — 1º Dia (90 questões + Redação)</option>
 <option value="dia2">🔥 ENEM Completo — 2º Dia (90 questões)</option>
 <option value="completo">🔥 ENEM Completo — 2 Dias (180 questões + Redação)</option>
@@ -45,12 +53,20 @@ footer a{color:#facc15;text-decoration:none;font-weight:bold}
 <label>Tema (opcional)</label><input id="tema" placeholder="Ex: Geometria">
 </div>
 
+<div id="areaEnemReal" style="display:none">
+<label>Área</label><select id="areaEnem"><option value="todas">Todas as áreas</option><option value="linguagens">Linguagens e Códigos</option><option value="humanas">Ciências Humanas</option><option value="natureza">Ciências da Natureza</option><option value="matematica">Matemática</option></select>
+<label>Ano</label><select id="anoEnem"><option value="0">Todos os anos (2009–2023)</option><option>2023</option><option>2022</option><option>2021</option><option>2020</option><option>2019</option><option>2018</option><option>2017</option><option>2016</option><option>2015</option><option>2014</option><option>2013</option><option>2012</option><option>2011</option><option>2010</option><option>2009</option></select>
+<label>Quantidade</label><input type="number" id="quantidadeEnem" value="10" min="1" max="45">
+<p style="font-size:12px;color:#64748b;margin-top:6px">Questões reais do ENEM, com gabarito oficial do INEP — sem gerar com IA. O banco começa com 5 questões de 2023; rode <b>importar_enem.py</b> para baixar 2009–2023 completo.</p>
+</div>
+
 <div id="avisoENEM" style="background:#fef3c7;padding:15px;border-radius:10px;margin-top:15px;border:1px solid #facc15"></div>
 
 <button class="btn" id="btnGerar" onclick="gerar()">🧠 GERAR PROVA PARA RESPONDER</button>
 <div id="progresso"></div>
 <div id="areaProva"></div>
 <div id="areaResultado"></div>
+<div id="areaHistorico"></div>
 </div></div>
 
 <script>
@@ -63,9 +79,13 @@ let provaAtual = null; // {prova_id, questoes} — sem gabarito
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function verificaModo(){
   const modo = document.getElementById('modo').value;
-  const isENEM = modo !== 'simulado';
-  document.getElementById('areaSimulado').style.display = isENEM ? 'none' : 'block';
-  document.getElementById('avisoENEM').innerHTML = isENEM ? ('⚠️ <b>ENEM COMPLETO:</b><br>' + ENEM_INFO[modo]) : 'Simulado por matéria: você escolhe a matéria, a turma e a quantidade (até 60 questões).';
+  const isENEM = (modo === 'dia1' || modo === 'dia2' || modo === 'completo');
+  const isReal = modo === 'enem_real';
+  document.getElementById('areaSimulado').style.display = (modo === 'simulado') ? 'block' : 'none';
+  document.getElementById('areaEnemReal').style.display = isReal ? 'block' : 'none';
+  document.getElementById('avisoENEM').innerHTML = isENEM ? ('⚠️ <b>ENEM COMPLETO:</b><br>' + ENEM_INFO[modo])
+    : (isReal ? '📚 <b>Questões reais do ENEM</b>, com gabarito oficial do INEP. Você responde no site e vê o resultado ao entregar, como nas outras provas.'
+    : 'Simulado por matéria: você escolhe a matéria, a turma e a quantidade (até 60 questões).');
 }
 function mostrarProgresso(msg){
   const p = document.getElementById('progresso');
@@ -80,6 +100,7 @@ function renderProva(d){
     html += '<div class="questao" id="q-' + q.numero + '">';
     if (q.area) html += '<div class="area">' + esc(q.area) + '</div>';
     html += '<h3>Questão ' + q.numero + '</h3>';
+    if (q.fonte) html += '<p style="font-size:12px;color:#64748b">Questão real — ' + esc(q.fonte) + (q.ano ? ' — ENEM ' + q.ano : '') + '</p>';
     if (q.contexto_visual) html += '<div class="visual">📊 <b>Figura / Tabela / Gráfico:</b><br>' + esc(q.contexto_visual) + '</div>';
     if (q.texto_base) html += '<div class="texto-base">' + esc(q.texto_base) + '</div>';
     html += '<div class="pergunta">' + esc(q.pergunta) + '</div>';
@@ -90,7 +111,8 @@ function renderProva(d){
     html += '</div>';
   });
   if (d.com_redacao && d.redacao) {
-    html += '<div class="redacao"><b>📝 REDAÇÃO — PROPOSTA</b><br><br>' + esc(d.redacao) + '<br><br><i>Escreva sua redação em folha separada. A correção por foto, com nota ENEM de 0 a 1000, chega no lançamento de fevereiro/2027.</i></div>';
+    html += '<div class="redacao"><b>📝 REDAÇÃO — PROPOSTA</b><br><br>' + esc(d.redacao) + '<br><br><i>Escreva sua redação em folha separada.</i></div>';
+    html += '<div class="redacao"><b>📸 CORRIGIR MINHA REDAÇÃO POR FOTO</b><br><br>Escreveu à mão? Tire uma foto da folha e envie aqui. Primeiro mostramos a <b>transcrição</b> do que foi lido, depois a <b>correção por competência (nota ENEM de 0 a 1000)</b>.<br><br><input type="file" id="fotoRedacao" accept="image/*" style="width:100%"><br><br><button class="btn" style="margin-top:0" onclick="corrigirRedacao()">📸 ENVIAR FOTO E CORRIGIR</button><div id="areaRedacao"></div></div>';
   }
   html += '<button class="btn btn-verde" id="btnEntregar" onclick="entregar()">✅ ENTREGAR PROVA</button>';
   document.getElementById('areaProva').innerHTML = html;
@@ -133,8 +155,24 @@ async function gerarENEM(modo){
   }
   btn.disabled = false; btn.innerText = '🧠 GERAR PROVA PARA RESPONDER';
 }
+async function gerarEnemReal(){
+  const btn = document.getElementById('btnGerar');
+  const area = document.getElementById('areaEnem').value;
+  const ano = document.getElementById('anoEnem').value;
+  const quantidade = document.getElementById('quantidadeEnem').value;
+  btn.disabled = true; btn.innerText = '⏳ BUSCANDO QUESTÕES REAIS...';
+  document.getElementById('areaProva').innerHTML = 'Buscando questões reais do ENEM...';
+  try {
+    const url = '/gerar_enem_real?quantidade=' + quantidade + '&area=' + encodeURIComponent(area) + '&ano=' + encodeURIComponent(ano);
+    const r = await fetch(url); const d = await r.json();
+    if (d.questoes) renderProva(d);
+    else document.getElementById('areaProva').innerHTML = '❌ Erro: ' + esc(d.erro || 'Não conseguiu gerar.');
+  } catch(e) { document.getElementById('areaProva').innerHTML = '❌ Erro: ' + esc(e.message); }
+  btn.disabled = false; btn.innerText = '🧠 GERAR PROVA PARA RESPONDER';
+}
 async function gerar(){
   const modo = document.getElementById('modo').value;
+  if (modo === 'enem_real') { gerarEnemReal(); return; }
   if (modo !== 'simulado') { gerarENEM(modo); return; }
   const btn = document.getElementById('btnGerar');
   const materia = document.getElementById('materia').value;
@@ -151,6 +189,33 @@ async function gerar(){
   } catch(e) { document.getElementById('areaProva').innerHTML = '❌ Erro: ' + esc(e.message); }
   btn.disabled = false; btn.innerText = '🧠 GERAR PROVA PARA RESPONDER';
 }
+async function corrigirRedacao(){
+  const input = document.getElementById('fotoRedacao');
+  const area = document.getElementById('areaRedacao');
+  if (!input || !input.files || !input.files[0]) { alert('Escolha a foto da redação primeiro.'); return; }
+  area.innerHTML = '⏳ Lendo a foto e corrigindo... isso pode levar cerca de 1 minuto.';
+  const form = new FormData();
+  form.append('arquivo', input.files[0]);
+  form.append('plano', 'aluno');
+  form.append('tema', (provaAtual && provaAtual.tema_redacao) || '');
+  try {
+    const r = await fetch('/corrigir_redacao', {method: 'POST', body: form});
+    const d = await r.json();
+    if (d.erro) { area.innerHTML = '❌ Erro: ' + esc(d.erro) + (d.transcricao ? '<br><br><b>Transcrição lida:</b><br>' + esc(d.transcricao) : ''); return; }
+    let html = '<h3 style="margin-top:16px">📝 Transcrição (o que foi lido na foto)</h3><p style="white-space:pre-wrap;background:#f8fafc;padding:12px;border-radius:10px">' + esc(d.transcricao) + '</p>';
+    html += '<h3 style="margin-top:16px">🎉 Nota ENEM: ' + d.nota + ' de 1000</h3>';
+    const nomes = {c1: 'Competência 1 — Norma culta', c2: 'Competência 2 — Compreensão do tema', c3: 'Competência 3 — Argumentação', c4: 'Competência 4 — Coesão', c5: 'Competência 5 — Proposta de intervenção'};
+    html += '<table style="width:100%;font-size:14px;margin-top:8px">';
+    Object.keys(nomes).forEach(function(k){
+      html += '<tr><td>' + nomes[k] + '</td><td><b>' + d.competencias[k] + '/200</b></td></tr><tr><td colspan="2" style="color:#64748b">' + esc((d.comentarios || {})[k] || '') + '</td></tr>';
+    });
+    html += '</table>';
+    if (d.erros_principais && d.erros_principais.length) html += '<p style="margin-top:10px"><b>Erros principais:</b> ' + d.erros_principais.map(esc).join('; ') + '</p>';
+    if (d.elogios && d.elogios.length) html += '<p><b>O que foi bom:</b> ' + d.elogios.map(esc).join('; ') + '</p>';
+    html += '<p style="font-size:12px;color:#64748b;margin-top:8px">Limite do plano Aluno: ' + d.limite_mensal_plano + ' redações/mês. Custo estimado desta correção: US$ ' + d.custo_estimado_usd + '.</p>';
+    area.innerHTML = html;
+  } catch(e) { area.innerHTML = '❌ Erro: ' + esc(e.message); }
+}
 async function entregar(){
   if (!provaAtual) return;
   const respostas = {};
@@ -161,7 +226,7 @@ async function entregar(){
   const btn = document.getElementById('btnEntregar');
   btn.disabled = true; btn.innerText = '⏳ CORRIGINDO...';
   try {
-    const r = await fetch('/entregar_prova', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({prova_id: provaAtual.prova_id, respostas: respostas})});
+    const r = await fetch('/entregar_prova', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({prova_id: provaAtual.prova_id, respostas: respostas, token: localStorage.getItem('bp_token') || ''})});
     const d = await r.json();
     if (d.erro) { alert(d.erro); btn.disabled = false; btn.innerText = '✅ ENTREGAR PROVA'; return; }
     const mapa = {}; d.detalhes.forEach(function(x){ mapa[x.numero] = x; });
@@ -179,11 +244,68 @@ async function entregar(){
     document.getElementById('areaResultado').innerHTML =
       '<div class="resultado-box"><h2>🎉 Resultado</h2><div class="nota">' + d.nota + '</div><p>Nota de 0 a 1000</p>' +
       '<p style="margin-top:10px;font-size:18px"><b>' + d.acertos + ' acertos</b> de ' + d.total + ' questões — ' + d.erros + ' erros</p>' +
-      '<p style="color:#64748b;margin-top:6px">Você respondeu ' + d.respondidas + ' de ' + d.total + ' questões. As certas ficaram verdes e as erradas, vermelhas.</p></div>';
+      '<p style="color:#64748b;margin-top:6px">Você respondeu ' + d.respondidas + ' de ' + d.total + ' questões. As certas ficaram verdes e as erradas, vermelhas.</p>' +
+      (d.historico_salvo ? '<p style="color:#166534;margin-top:6px"><b>✅ Resultado salvo no seu histórico.</b> Veja em <a href="/historico">Meu histórico</a>.</p>' : '<p style="color:#64748b;margin-top:6px"><a href="/cadastro">Crie uma conta grátis</a> para salvar seu histórico e acompanhar sua evolução.</p>') + '</div>'
+      + htmlRaioX(d.raio_x);
+    salvarHistorico(d); mostrarHistorico();
     window.scrollTo({top: document.getElementById('areaResultado').offsetTop, behavior: 'smooth'});
   } catch(e) { alert('Erro ao entregar: ' + e.message); btn.disabled = false; btn.innerText = '✅ ENTREGAR PROVA'; }
 }
+
+// --- Raio-X e historico no navegador (atualizacao v4, estuda.com) ---
+// Sem login, o historico fica neste navegador (localStorage).
+// Com login, o resultado tambem vai para o historico da conta.
+function salvarHistorico(d){
+  try {
+    const chave = 'bp_historico_v4';
+    const lista = JSON.parse(localStorage.getItem(chave) || '[]');
+    lista.unshift({data: new Date().toLocaleString('pt-BR'), titulo: d.titulo,
+      total: d.total, acertos: d.acertos, nota: d.nota});
+    localStorage.setItem(chave, JSON.stringify(lista.slice(0, 20)));
+  } catch(e) {}
+}
+function mostrarHistorico(){
+  const el = document.getElementById('areaHistorico');
+  if (!el) return;
+  let lista = [];
+  try { lista = JSON.parse(localStorage.getItem('bp_historico_v4') || '[]'); } catch(e) {}
+  if (!lista.length) { el.innerHTML = ''; return; }
+  let html = '<div class="historico"><h3>📈 Seu histórico (neste navegador)</h3>';
+  lista.forEach(function(h){
+    html += '<div>' + esc(h.data) + ' — ' + esc(h.titulo) + ': <b>' + h.acertos + '/' + h.total + '</b> — nota <b>' + h.nota + '</b></div>';
+  });
+  html += '<p style="color:#64748b;font-size:12px;margin-top:6px">Compare sua evolução entre as provas. O histórico fica só neste navegador e some se você limpar os dados do site — com o login, ele fica salvo na sua conta.</p></div>';
+  el.innerHTML = html;
+}
+function htmlRaioX(raio){
+  if (!raio) return '';
+  function linhas(grupos){
+    let s = '';
+    Object.keys(grupos || {}).forEach(function(nome){
+      const g = grupos[nome];
+      s += '<tr><td>' + esc(nome) + '</td><td>' + g.acertos + '/' + g.total + '</td><td><b>' + g.percentual + '%</b></td></tr>';
+    });
+    return s;
+  }
+  let html = '<div class="raio-x"><h3>📊 Raio-X do seu desempenho</h3>';
+  html += '<table><tr><th>Área</th><th>Acertos</th><th>%</th></tr>' + linhas(raio.por_area) + '</table>';
+  html += '<table style="margin-top:12px"><tr><th>Tema / subtipo</th><th>Acertos</th><th>%</th></tr>' + linhas(raio.por_subtipo) + '</table>';
+  html += '<table style="margin-top:12px"><tr><th>Dificuldade</th><th>Acertos</th><th>%</th></tr>' + linhas(raio.por_dificuldade) + '</table>';
+  if (raio.pontos_fracos && raio.pontos_fracos.length) {
+    html += '<p style="margin-top:12px"><b>⚠️ Pontos fracos — revise primeiro:</b></p><ul>';
+    raio.pontos_fracos.forEach(function(p){
+      html += '<li class="fraco">' + esc(p.nome) + ' (' + esc(p.tipo) + '): ' + p.acertos + '/' + p.total + ' — ' + p.percentual + '%</li>';
+    });
+    html += '</ul>';
+  } else {
+    html += '<p style="margin-top:12px;color:#16a34a"><b>✅ Nenhum ponto fraco claro nesta prova.</b></p>';
+  }
+  html += '</div>';
+  return html;
+}
+
 verificaModo();
+mostrarHistorico();
 </script>
 <footer>
 <div style="font-weight:900;color:#fff">BANCO DE PROVAS BRASIL</div>

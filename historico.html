@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Meu histórico - Banco de Provas Brasil</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Arial,sans-serif}
+body{background:#eef2ff;padding:20px;color:#0f172a}
+.container{max-width:700px;margin:0 auto}
+.header{background:#1e1b4b;color:#fff;padding:20px;border-radius:12px;text-align:center}
+.header a{color:#facc15;font-weight:700;text-decoration:none}
+.card{background:#fff;padding:24px;border-radius:16px;margin-top:18px;box-shadow:0 2px 12px rgba(0,0,0,.06)}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}
+th,td{border-bottom:1px solid #e2e8f0;padding:9px 6px;text-align:left}
+th{color:#64748b;font-size:12px;text-transform:uppercase}
+.vazio{color:#64748b;font-size:14px;margin-top:10px}
+.nota{font-weight:900;color:#16a34a}
+</style></head>
+<body><div class="container">
+<div class="header"><h2>📈 Meu histórico</h2><p style="margin-top:6px;opacity:.85" id="saudacao"></p><a href="/">← Voltar para a inicial</a> &nbsp;·&nbsp; <a href="#" onclick="sair();return false;">Sair</a></div>
+<div class="card"><h3>Provas que você entregou</h3><p style="font-size:13px;color:#64748b;margin-top:6px">Cada prova entregue com login fica salva aqui, com acertos e nota — é a sua evolução. Sem login, o resultado aparece só na hora e não fica salvo.</p><div id="lista"></div></div>
+</div>
+<script>
+function sair(){ localStorage.removeItem('bp_token'); localStorage.removeItem('bp_usuario'); window.location.href = '/login'; }
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+async function carregar(){
+  const u = JSON.parse(localStorage.getItem('bp_usuario') || 'null');
+  if (!u) { window.location.href = '/login'; return; }
+  document.getElementById('saudacao').textContent = 'Olá, ' + u.nome;
+  const r = await fetch('/api/meu-historico', {headers: {'Authorization': 'Bearer ' + localStorage.getItem('bp_token')}});
+  const d = await r.json();
+  const el = document.getElementById('lista');
+  if (d.erro) { el.innerHTML = '<p class="vazio">' + esc(d.erro) + '</p>'; return; }
+  el.innerHTML = d.historico.length ? '<table><tr><th>Prova</th><th>Acertos</th><th>Nota</th><th>Data</th></tr>' +
+    d.historico.map(function(x){ return '<tr><td>' + esc(x.titulo) + '</td><td>' + x.acertos + ' / ' + x.total + '</td><td class="nota">' + x.nota + '</td><td>' + esc(x.data) + '</td></tr>'; }).join('') + '</table>'
+    : '<p class="vazio">Você ainda não entregou nenhuma prova com login. Gere uma prova no Aluno ou no Concurso e clique em Entregar prova.</p>';
+}
+carregar();
+</script>
+</body></html>

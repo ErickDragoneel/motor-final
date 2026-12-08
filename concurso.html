@@ -23,6 +23,13 @@ select,input{width:100%;padding:12px;border:2px solid #e2e8f0;border-radius:8px}
 .opcao.errada{border-color:#dc2626;background:#fef2f2}
 .resultado-box{background:#f0fdf4;border:2px solid #16a34a;border-radius:14px;padding:24px;margin-top:24px;text-align:center}
 .resultado-box .nota{font-size:44px;font-weight:900;color:#16a34a}
+.raio-x{background:#fff;border:2px solid #4f46e5;border-radius:14px;padding:20px;margin-top:20px;text-align:left}
+.raio-x h3{margin-bottom:10px}
+.raio-x table{width:100%;border-collapse:collapse;font-size:14px}
+.raio-x td,.raio-x th{padding:6px 4px;border-bottom:1px solid #e2e8f0;text-align:left}
+.raio-x .fraco{color:#dc2626;font-weight:800}
+.historico{background:#f8fafc;border:2px solid #e2e8f0;border-radius:14px;padding:20px;margin-top:20px;text-align:left;font-size:14px;line-height:1.7}
+.historico h3{margin-bottom:8px}
 .redacao{background:#fffbeb;border:2px solid #fde68a;border-radius:14px;padding:20px;margin-top:24px;white-space:pre-wrap;line-height:1.7;font-size:14px}
 footer{background:#0f172a;color:#e2e8f0;text-align:center;padding:24px 16px;border-radius:16px;margin-top:24px}
 footer a{color:#facc15;text-decoration:none;font-weight:bold}
@@ -36,6 +43,7 @@ footer a{color:#facc15;text-decoration:none;font-weight:bold}
 <button class="btn" id="btnGerar" onclick="gerar()">⚖️ GERAR PROVA DA BANCA PARA RESPONDER</button>
 <div id="areaProva"></div>
 <div id="areaResultado"></div>
+<div id="areaHistorico"></div>
 </div></div>
 <script>
 let provaAtual = null;
@@ -88,7 +96,7 @@ async function entregar(){
   const btn = document.getElementById('btnEntregar');
   btn.disabled = true; btn.innerText = '⏳ CORRIGINDO...';
   try {
-    const r = await fetch('/entregar_prova', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({prova_id: provaAtual.prova_id, respostas: respostas})});
+    const r = await fetch('/entregar_prova', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({prova_id: provaAtual.prova_id, respostas: respostas, token: localStorage.getItem('bp_token') || ''})});
     const d = await r.json();
     if (d.erro) { alert(d.erro); btn.disabled = false; btn.innerText = '✅ ENTREGAR PROVA'; return; }
     const mapa = {}; d.detalhes.forEach(function(x){ mapa[x.numero] = x; });
@@ -105,10 +113,67 @@ async function entregar(){
     document.getElementById('areaResultado').innerHTML =
       '<div class="resultado-box"><h2>🎉 Resultado</h2><div class="nota">' + d.nota + '</div><p>Nota de 0 a 1000</p>' +
       '<p style="margin-top:10px;font-size:18px"><b>' + d.acertos + ' acertos</b> de ' + d.total + ' questões — ' + d.erros + ' erros</p>' +
-      '<p style="color:#64748b;margin-top:6px">Você respondeu ' + d.respondidas + ' de ' + d.total + ' questões. As certas ficaram verdes e as erradas, vermelhas.</p></div>';
+      '<p style="color:#64748b;margin-top:6px">Você respondeu ' + d.respondidas + ' de ' + d.total + ' questões. As certas ficaram verdes e as erradas, vermelhas.</p>' +
+      (d.historico_salvo ? '<p style="color:#166534;margin-top:6px"><b>✅ Resultado salvo no seu histórico.</b> Veja em <a href="/historico">Meu histórico</a>.</p>' : '<p style="color:#64748b;margin-top:6px"><a href="/cadastro">Crie uma conta grátis</a> para salvar seu histórico e acompanhar sua evolução.</p>') + '</div>'
+      + htmlRaioX(d.raio_x);
+    salvarHistorico(d); mostrarHistorico();
   } catch(e) { alert('Erro ao entregar: ' + e.message); btn.disabled = false; btn.innerText = '✅ ENTREGAR PROVA'; }
 }
+
+// --- Raio-X e historico no navegador (atualizacao v4, estuda.com) ---
+// Sem login, o historico fica neste navegador (localStorage).
+// Com login, o resultado tambem vai para o historico da conta.
+function salvarHistorico(d){
+  try {
+    const chave = 'bp_historico_v4';
+    const lista = JSON.parse(localStorage.getItem(chave) || '[]');
+    lista.unshift({data: new Date().toLocaleString('pt-BR'), titulo: d.titulo,
+      total: d.total, acertos: d.acertos, nota: d.nota});
+    localStorage.setItem(chave, JSON.stringify(lista.slice(0, 20)));
+  } catch(e) {}
+}
+function mostrarHistorico(){
+  const el = document.getElementById('areaHistorico');
+  if (!el) return;
+  let lista = [];
+  try { lista = JSON.parse(localStorage.getItem('bp_historico_v4') || '[]'); } catch(e) {}
+  if (!lista.length) { el.innerHTML = ''; return; }
+  let html = '<div class="historico"><h3>📈 Seu histórico (neste navegador)</h3>';
+  lista.forEach(function(h){
+    html += '<div>' + esc(h.data) + ' — ' + esc(h.titulo) + ': <b>' + h.acertos + '/' + h.total + '</b> — nota <b>' + h.nota + '</b></div>';
+  });
+  html += '<p style="color:#64748b;font-size:12px;margin-top:6px">Compare sua evolução entre as provas. O histórico fica só neste navegador e some se você limpar os dados do site — com o login, ele fica salvo na sua conta.</p></div>';
+  el.innerHTML = html;
+}
+function htmlRaioX(raio){
+  if (!raio) return '';
+  function linhas(grupos){
+    let s = '';
+    Object.keys(grupos || {}).forEach(function(nome){
+      const g = grupos[nome];
+      s += '<tr><td>' + esc(nome) + '</td><td>' + g.acertos + '/' + g.total + '</td><td><b>' + g.percentual + '%</b></td></tr>';
+    });
+    return s;
+  }
+  let html = '<div class="raio-x"><h3>📊 Raio-X do seu desempenho</h3>';
+  html += '<table><tr><th>Área</th><th>Acertos</th><th>%</th></tr>' + linhas(raio.por_area) + '</table>';
+  html += '<table style="margin-top:12px"><tr><th>Tema / subtipo</th><th>Acertos</th><th>%</th></tr>' + linhas(raio.por_subtipo) + '</table>';
+  html += '<table style="margin-top:12px"><tr><th>Dificuldade</th><th>Acertos</th><th>%</th></tr>' + linhas(raio.por_dificuldade) + '</table>';
+  if (raio.pontos_fracos && raio.pontos_fracos.length) {
+    html += '<p style="margin-top:12px"><b>⚠️ Pontos fracos — revise primeiro:</b></p><ul>';
+    raio.pontos_fracos.forEach(function(p){
+      html += '<li class="fraco">' + esc(p.nome) + ' (' + esc(p.tipo) + '): ' + p.acertos + '/' + p.total + ' — ' + p.percentual + '%</li>';
+    });
+    html += '</ul>';
+  } else {
+    html += '<p style="margin-top:12px;color:#16a34a"><b>✅ Nenhum ponto fraco claro nesta prova.</b></p>';
+  }
+  html += '</div>';
+  return html;
+}
+
 verificaBanca();
+mostrarHistorico();
 </script>
 <footer>
 <div style="font-weight:900;color:#fff">BANCO DE PROVAS BRASIL</div>

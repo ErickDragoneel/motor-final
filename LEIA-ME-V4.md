@@ -1,5 +1,21 @@
 # Banco de Provas Brasil — v4 (08/12/2026): prova interativa no site
 
+> **ATUALIZAÇÃO da v4 (08/12/2026, SEM criar v5) — inspirada no estuda.com**
+> O que entrou agora, nesta mesma v4:
+>
+> 1. **Raio-X de desempenho** — depois de entregar a prova, o aluno/concurseiro vê, além de acertos/erros/nota, o desempenho **por área** (ex.: Linguagens 70%, Humanas 50%), **por tema/subtipo** (ex.: Figuras de Linguagem 40%) e **por dificuldade**, com os **pontos fracos em destaque** (abaixo de 60%). O histórico das últimas 20 provas fica guardado **no navegador** (localStorage), para comparar a evolução — sem precisar de login. Com login, o resultado também vai para o histórico da conta (`/historico`).
+> 2. **Banco de questões reais do ENEM** — novo script `importar_enem.py` que baixa questões reais do ENEM (2009–2023) da **API pública enem.dev** (JSON, gabarito oficial do INEP, imagens por URL) e salva em `banco_enem.json`. No modo Aluno há a opção **"📚 Simulado com questões reais do ENEM"** (área, ano, até 45 questões): a prova é montada **sorteando do banco, sem gerar com IA**, e se responde no site como as outras, com gabarito oficial. Se o banco ainda não foi importado, o site mostra mensagem clara explicando como rodar o script. O zip já vem com **5 questões reais de 2023** de exemplo; para o banco completo, rode: `python3 importar_enem.py` (baixa 2009–2023, ~1 requisição/segundo, leva alguns minutos).
+> 3. **Correção de redação por foto (ENEM 0–1000)** — na proposta de redação do Aluno agora há uma caixa **"📸 Corrigir minha redação por foto"**: o aluno tira foto da folha escrita à mão e envia. Pipeline em 2 passos, com **IA com visão (GPT-5, ~US$ 0,019 por redação)**: primeiro a foto é **transcrita literalmente e a transcrição é mostrada** antes de corrigir; depois vem a **correção por competência em JSON** (C1 a C5, cada uma de 0 a 200, nota total de 0 a 1000, erros principais e elogios). Limite: **4 redações/mês no plano Aluno, 10 no Professor, 4 no Concurseiro**; sem login vale um teto diário global de 20 correções (`REDACAO_LIMITE_DIA` no `.env`) para o custo não estourar. Se não houver chave de visão configurada, o site devolve erro claro e **não inventa nota nenhuma**. As fotos **não são guardadas** no servidor (só a transcrição volta na resposta). Arquivos: `POST /corrigir_redacao` (multipart, campo `arquivo`, `plano`, `tema`).
+>
+> **O que ficou para depois:** TRI completo (classificação oficial de dificuldade — hoje o banco real marca dificuldade como "não classificada", porque a API enem.dev não traz o parâmetro TRI do INEP; a classificação oficial está nos microdados do INEP e entra numa próxima fase), videoaula e cronograma (fora do escopo, não implementados), e a importação completa do banco ENEM 2024–2026 (só via Hugging Face/INEP, fora da API enem.dev).
+>
+> **Como testar cada novidade (sem chave real, com IA simulada):** rode `python3 -m py_compile` em todos os `.py` e o teste `test_v4_estuda.py` (8 testes: sorteio do banco real, entrega com Raio-X, erro sem banco, redação sem chave, redação simulada com nota 800, arquivo não-imagem, regra de cobertura do ENEM preservada, rotas 200 / `/basecurricular` 404). Com chave real: (1) no Aluno, escolha "Simulado com questões reais do ENEM", gere 10 questões e entregue — veja o Raio-X e o histórico embaixo; (2) rode `python3 importar_enem.py --anos 2023 --max-por-ano 5` e repita; (3) gere um ENEM 1º Dia, escreva a redação à mão, fotografe e envie na caixa de correção — confira a transcrição antes da nota.
+>
+> **Não desfeito:** a correção da regra de cobertura do ENEM (45 questões: pelo menos 20 subtipos, no máximo 6 do mesmo, com até 3 tentativas) continua valendo — o erro "23 subtipos em 45 questões" não volta. Todo o resto da v4 continua: ENEM completo, aluno/concurso respondendo no site, gabarito equilibrado, Base Curricular removida (só 3 plataformas), concurso por banca, professor com dificuldade modulada, nenhuma chave no código.
+>
+> **Observação:** nesta mesma pasta também entrou, por trabalho paralelo, o login/cadastro da versão profissional (`auth.py`, `/login`, `/cadastro`, `/historico`, painel de admin). Ele não faz parte desta atualização do estuda.com, mas já está incluído no zip porque o `app.py` o importa — não remova esses arquivos.
+
+
 Esta versão atende ao feedback do Erick depois de testar a v3 com um
 aluno: as questões estavam todas no mesmo estilo, sem diversidade e
 sem imagens, o gabarito aparecia no final da prova para o aluno ver,
@@ -63,9 +79,10 @@ fake news e democracia, consumo consciente. O código não repete um
 tema já usado enquanto houver outro disponível.
 
 A redação continua sendo **só a proposta** (tema + textos
-motivadores + instruções). A correção por foto, com nota ENEM de 0 a
-1000, é do lançamento de fevereiro/2027 — **não foi inventada**
-correção automática agora.
+motivadores + instruções) — **e agora a correção por foto já funciona
+nesta v4** (ver o quadro de atualização no topo): na página do Aluno,
+abaixo da proposta, há a caixa "📸 Corrigir minha redação por foto",
+com transcrição mostrada antes da correção e nota ENEM de 0 a 1000.
 
 ## 3. Professor — questões mais difíceis e com mais diversidade
 
@@ -218,6 +235,70 @@ Desktop, senão o Render não recebe**). Build
 isso), e definir `OPENAI_API_KEY` com a chave NOVA em Environment.
 Depois, testar no site: Aluno → ENEM 1º dia → responder → entregar.
 
+## CORREÇÃO da v4 — erro do ENEM 1º Dia (08/12/2026, continua sendo v4, NÃO foi criada v5)
+
+O Erick tentou gerar o ENEM 1º Dia e deu erro: a área de Linguagens
+tinha **23 subtipos diferentes em 45 questões, com até 6 questões do
+mesmo subtipo** — e o site recusou a prova.
+
+**O que estava errado na regra:** a regra da v2 exigia 1 subtipo
+diferente por questão e no máximo 2 repetições do mesmo subtipo.
+Isso funciona para uma prova de 10 ou 12 questões, mas é impossível
+numa área de 45 do ENEM: Linguagens tem poucos subtipos de verdade,
+e interpretação de texto vai se repetir — é o coração do ENEM.
+23 subtipos em 45 questões, com até 6 do mesmo, já é uma boa
+variedade. Pior: o prompt dizia à IA para **não repetir nenhum
+subtipo já usado**, mas a lista da área só tem 25 subtipos — depois
+de 25 questões, a IA não tinha mais o que usar.
+
+**O que mudou (só em `app.py`):**
+- **Regra por tamanho da prova** (função nova `_regras_cobertura`):
+  até 12 questões continua igual (1 subtipo por questão, sem
+  repetir); 13 a 30 questões, no máximo 2 repetições; **45 questões,
+  no mínimo 20 subtipos diferentes e no máximo 6 do mesmo subtipo**;
+  60 questões, no mínimo 25 e no máximo 6; acima de 60, no mínimo
+  35 e no máximo 6. **Numa prova de 90 questões (ENEM 1º ou 2º dia),
+  o total tem de ter pelo menos 35 subtipos diferentes.**
+- **O prompt agora sabe o tamanho da prova:** em provas de 45+ ele
+  permite repetir até 6 vezes e diz que interpretação de texto vai
+  se repetir — e é normal. E o prompt agora recebe a lista de
+  subtipos da área do ENEM (antes ele ignorava essa lista).
+- **Tentativas extras antes de desistir:** se a cobertura ficar
+  abaixo do mínimo, o código gera de novo só as questões que
+  repetiram demais, com seed diferente e pedindo os subtipos que
+  faltam — **até 2 tentativas extras**. Só depois disso, se ainda
+  não atingir o mínimo, devolve erro — e a mensagem agora diz
+  quantos subtipos vieram **e qual é o mínimo** para aquela prova.
+- Nada mais mudou: ENEM completo, aluno/concurso respondendo no
+  site, gabarito equilibrado, Base Curricular removida (só 3
+  plataformas), concurso por banca, professor com dificuldade
+  modulada.
+
+**Atenção ao custo:** as tentativas extras geram questões novas uma
+por uma. Se a IA insistir em repetir muito, uma área de 45 pode
+gastar mais chamadas do que antes. Se isso acontecer com frequência,
+o próximo passo é baixar o banco de questões reais do ENEM (já
+pesquisado) em vez de gerar tudo com IA.
+
+## Testes da correção do ENEM (08/12/2026, IA simulada, sem chave real)
+
+- `python3 -m py_compile` em todos os `.py`: OK.
+- **Caso do Erick PASSA:** área de Linguagens com 23 subtipos em 45
+  questões, até 6 do mesmo subtipo, gabarito 9 de cada letra.
+- **Área com só 5 subtipos em 45, com IA que ignora as reposições,
+  ainda FALHA** — e a mensagem diz o mínimo (20 subtipos).
+- **As tentativas extras salvam a prova** quando a IA obedece aos
+  pedidos de reposição: uma área que começou com 5 subtipos chegou
+  a 20 subtipos depois das tentativas.
+- **Regra antiga preservada:** 12 questões com 3 subtipos falham;
+  12 questões com 12 subtipos passam.
+- Rotas: `/`, `/professor`, `/aluno`, `/concurso` e `/logo.png`
+  retornam 200; `/basecurricular` e página inexistente retornam
+  404 em HTML.
+- **Não testado ao vivo com a OpenAI** — não havia chave válida.
+  A geração real do ENEM 1º Dia precisa ser testada pelo Erick
+  depois do deploy, com a chave dele.
+
 ## Testes feitos (IA simulada, sem chave real)
 
 - `python3 -m py_compile` em todos os `.py`: OK.
@@ -233,10 +314,7 @@ Depois, testar no site: Aluno → ENEM 1º dia → responder → entregar.
   redação com tema atual**, sem gabarito no stream; entregar 90
   respostas "A" dá 18 acertos e nota 200 (gabarito equilibrado,
   9 de cada letra por área).
-- Rotas `/`, `/logo.png`, `/basecurricular` retornam 200; 404 em HTML.
-- **Não testado ao vivo com a OpenAI** — não havia chave válida.
-  A geração real (principalmente ENEM de 90/180 questões) precisa
-  ser testada pelo Erick depois do deploy, com a chave dele.
+- Rotas `/` e `/logo.png` retornam 200; `/basecurricular` retorna 404 em HTML.
 
 ## Testes da atualização da v4 (08/12/2026, IA simulada, sem chave real)
 
@@ -255,3 +333,93 @@ Depois, testar no site: Aluno → ENEM 1º dia → responder → entregar.
 - `_gerar_proposta_redacao(client, tema)` aceita o tema e o usa na
   proposta (antes quebrava com 2 argumentos).
 - Zero ocorrências de chave de API no zip.
+
+## LOGIN E CADASTRO (atualização da v4, 08/12/2026 — continua sendo v4, NÃO foi criada v5)
+
+O login chegou mais cedo do que o planejado (era para janeiro): a
+partir de agora o site já tem cadastro, login e painel de admin.
+
+### Como funciona para o usuário comum
+
+- **Cadastro** (`/cadastro`): nome, e-mail e senha (mínimo 6
+  caracteres). A senha fica guardada só como hash PBKDF2 com salt —
+  nunca em texto claro, nem no arquivo nem no código.
+- **Login** (`/login`): e-mail e senha. A sessão dura 30 dias e é um
+  token assinado com HMAC (segredo `SECRET_KEY`); o token fica no
+  navegador do usuário, não no servidor.
+- **O login é OPCIONAL na beta:** sem login, o site funciona como
+  antes — gera prova, responde no site, vê o resultado na hora.
+  Com login, o resultado fica salvo no **histórico da conta**
+  (`/historico`): cada prova entregue aparece com acertos e nota,
+  para acompanhar a evolução. O Raio-X continua aparecendo na hora
+  da entrega; o histórico é o que fica guardado por conta.
+- Quem está logado vê o próprio nome na inicial, com links para
+  "Meu histórico" e "Sair".
+
+### Os dois logins principais (administradores)
+
+- **Erick** (fundador) e **Bita** (o B-Tester, que dá os feedbacks)
+  são administradores, com acesso ao **painel de admin** (`/admin`).
+- As contas de admin são criadas sozinhas na primeira vez que o
+  site sobe, a partir do `.env` — **nenhum e-mail ou senha foi
+  inventado e nenhuma senha está escrita no código**:
+  - `ADMIN_EMAIL_ERICK` / `ADMIN_SENHA_ERICK`
+  - `ADMIN_EMAIL_BITA` / `ADMIN_SENHA_BITA`
+- **O QUE FALTA PREENCHER (antes de publicar):**
+  1. `SECRET_KEY` — um valor aleatório longo. Sem ele, o site
+     funciona, mas todo mundo é deslogado quando o Render reinicia.
+  2. `ADMIN_SENHA_ERICK` — a senha temporária do Erick (trocar
+     depois do primeiro login).
+  3. `ADMIN_EMAIL_BITA` e `ADMIN_SENHA_BITA` — **o e-mail do Bita
+     ainda não foi informado**: está em branco no `.env.example`.
+     Sem preencher, a conta do Bita NÃO é criada. Preencha quando
+     ele passar o e-mail, ou crie a conta dele depois pelo painel.
+  4. Confirmar se o e-mail do Erick no `.env.example`
+     (joaoerick064@gmail.com, o e-mail que ele já usa) é o certo.
+- No Render, coloque essas variáveis em **Environment** — nunca no
+  código nem no Git.
+
+### Painel de admin (`/admin`) — só Erick e Bita entram
+
+- **Resumo:** quantos usuários cadastrados, quantas provas foram
+  entregues, quantas redações estão pendentes e quantos corretores
+  estão na lista.
+- **Redações pendentes de correção:** quando um aluno logado entrega
+  uma prova com redação, ela entra nesta fila. A correção humana
+  **ainda não está ativa** — esta é a fila para o Erick contratar
+  corretores depois. Quem tenta abrir o painel sem ser admin vê
+  "Acesso negado" (testado).
+- **Corretores — para contratar:** lista de corretores de redação e
+  de provas, com nome, e-mail e especialidade. O admin adiciona
+  quem já estiver conversando. **Não foi implementado pagamento
+  nem contratação agora** — é só a lista, para organizar.
+
+### Arquivos novos (tudo na v4)
+
+- `auth.py` — login, cadastro, token, hash de senha, admins,
+  histórico, redações pendentes e corretores (só stdlib, sem
+  dependência nova no `requirements.txt`).
+- `login.html`, `cadastro.html`, `admin.html`, `historico.html`.
+- `usuarios.json` (contas), `historico.json` (resultados por
+  conta), `redacoes.json` (fila de redações), `corretores.json`
+  (lista de corretores). São arquivos JSON locais — funcionam no
+  Render, mas se o serviço for recriado do zero eles voltam vazios.
+  No lançamento (fevereiro/2027), o ideal é trocar por um banco
+  de dados de verdade (PostgreSQL).
+- `app.py` ganhou só as rotas de login no final do arquivo e o
+  registro do histórico na entrega da prova — o código de geração
+  de provas não foi tocado.
+
+### Testes do login (IA simulada, sem chave real)
+
+- `python3 -m py_compile` em todos os `.py`: OK.
+- Cadastro de usuário de teste, login certo e login com senha
+  errada (rejeitado), token adulterado (rejeitado), token expirado
+  (rejeitado).
+- Prova entregue com token: resultado salvo no histórico da conta;
+  prova entregue sem login: resultado só na tela, sem salvar.
+- Painel de admin sem ser admin: **403 / "Acesso negado"**;
+  como admin: resumo com os números e as listas.
+- Rotas `/`, `/login`, `/cadastro`, `/admin`, `/historico` e
+  `/logo.png` retornam 200; `/basecurricular` continua 404 em HTML.
+- Zero ocorrências de chave de API ou de senha no zip.

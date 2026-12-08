@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Entrar - Banco de Provas Brasil</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Arial,sans-serif}
+body{background:#eef2ff;padding:20px;color:#0f172a}
+.container{max-width:480px;margin:40px auto}
+.card{background:#fff;padding:32px;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.1)}
+h1{font-size:24px;text-align:center}
+p.sub{text-align:center;color:#64748b;font-size:14px;margin:8px 0 20px}
+label{font-weight:800;display:block;margin:15px 0 6px;font-size:13px}
+input{width:100%;padding:13px;border:2px solid #e2e8f0;border-radius:10px;font-size:15px}
+.btn{width:100%;padding:16px;background:#4f46e5;color:#fff;border:none;border-radius:10px;margin-top:22px;font-weight:800;font-size:16px;cursor:pointer}
+.btn:disabled{background:#94a3b8;cursor:not-allowed}
+#erro{display:none;background:#fef2f2;border:1px solid #fecaca;color:#dc2626;padding:12px;border-radius:10px;margin-top:16px;font-size:14px}
+#ok{display:none;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;padding:12px;border-radius:10px;margin-top:16px;font-size:14px}
+.links{text-align:center;margin-top:18px;font-size:14px}
+.links a{color:#4f46e5;font-weight:700;text-decoration:none}
+</style></head>
+<body><div class="container"><div class="card">
+<h1>🔐 Entrar</h1>
+<p class="sub">Acesse sua conta do Banco de Provas Brasil.<br>Na beta, o login é opcional — você pode gerar prova sem entrar.</p>
+<form id="formLogin">
+<label>E-mail</label>
+<input type="email" id="email" required placeholder="voce@exemplo.com" autocomplete="email">
+<label>Senha</label>
+<input type="password" id="senha" required placeholder="Sua senha" autocomplete="current-password">
+<div id="erro"></div><div id="ok"></div>
+<button class="btn" type="submit" id="btn">ENTRAR</button>
+</form>
+<div class="links">Ainda não tem conta? <a href="/cadastro">Criar conta grátis</a><br><br><a href="/">← Voltar para a inicial</a></div>
+</div></div>
+<script>
+function mostrar(id, msg){ const el = document.getElementById(id); el.style.display = 'block'; el.textContent = msg; }
+document.getElementById('formLogin').addEventListener('submit', async function(e){
+  e.preventDefault();
+  const btn = document.getElementById('btn'); btn.disabled = true; btn.innerText = 'ENTRANDO...';
+  document.getElementById('erro').style.display = 'none';
+  try {
+    const r = await fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({email: document.getElementById('email').value, senha: document.getElementById('senha').value})});
+    const d = await r.json();
+    if (d.erro) { mostrar('erro', d.erro); btn.disabled = false; btn.innerText = 'ENTRAR'; return; }
+    localStorage.setItem('bp_token', d.token);
+    localStorage.setItem('bp_usuario', JSON.stringify(d.usuario));
+    mostrar('ok', 'Bem-vindo(a), ' + d.usuario.nome + '! Redirecionando...');
+    setTimeout(function(){ window.location.href = d.usuario.papel === 'admin' ? '/admin' : '/'; }, 900);
+  } catch(err) { mostrar('erro', 'Erro de conexão: ' + err.message); btn.disabled = false; btn.innerText = 'ENTRAR'; }
+});
+</script>
+</body></html>

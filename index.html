@@ -66,6 +66,23 @@
   </div>
   <div class="selo">3 plataformas em 1 site</div><br>
   <div class="selo-beta">Beta grátis até 16/12/2026 &bull; Lançamento em fevereiro/2027</div>
+  <div id="barra-login" style="margin-top:14px;font-size:14px">
+    <a href="/login" style="color:#2563eb;font-weight:700">Entrar</a> &nbsp;·&nbsp;
+    <a href="/cadastro" style="color:#2563eb;font-weight:700">Criar conta grátis</a>
+  </div>
+  <script>
+    (function(){
+      try {
+        var u = JSON.parse(localStorage.getItem('bp_usuario') || 'null');
+        if (!u) return;
+        var barra = document.getElementById('barra-login');
+        barra.innerHTML = 'Olá, <b>' + u.nome.replace(/</g,'&lt;') + '</b> &nbsp;·&nbsp; ' +
+          '<a href="/historico" style="color:#2563eb;font-weight:700">Meu histórico</a>' +
+          (u.papel === 'admin' ? ' &nbsp;·&nbsp; <a href="/admin" style="color:#2563eb;font-weight:700">Painel do admin</a>' : '') +
+          ' &nbsp;·&nbsp; <a href="#" onclick="localStorage.removeItem(\'bp_token\');localStorage.removeItem(\'bp_usuario\');location.reload();return false;" style="color:#64748b">Sair</a>';
+      } catch(e) {}
+    })();
+  </script>
 </header>
 <main>
   <section class="hero">
@@ -76,7 +93,7 @@
   </section>
 
   <div class="card"><h2>📚 Sou Professor</h2><p>16 matérias — Fund I, Fund II, Médio, EJA. Prova adaptada e por turma, do 1º ano ao 3º ano do Médio.</p><a class="btn btn-azul" href="/professor">Gerar Prova de Escola</a></div>
-  <div class="card roxo"><h2>🎓 Sou Aluno</h2><p>ENEM completo (1º dia, 2º dia ou 2 dias) e simulados por matéria. Você responde no site e vê a nota ao entregar.</p><a class="btn btn-roxo" href="/aluno">Responder no site</a></div>
+  <div class="card roxo"><h2>🎓 Sou Aluno</h2><p>ENEM completo (1º dia, 2º dia ou 2 dias), simulados por matéria e questões reais do ENEM. Você responde no site, vê a nota, o Raio-X por área e corrige sua redação por foto.</p><a class="btn btn-roxo" href="/aluno">Responder no site</a></div>
   <div class="card laranja"><h2>🏆 Concurso</h2><p>Prova por banca — CESPE/Cebraspe, FGV, FCC, VUNESP e mais. Responda no site e veja a nota ao entregar. Se a banca cobra redação, já gera junto.</p><a class="btn btn-laranja" href="/concurso">Responder no site</a></div>
 
   <h2 class="secao-titulo">Como funciona</h2>

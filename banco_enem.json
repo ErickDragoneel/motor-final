@@ -1,0 +1,119 @@
+[
+ {
+  "id": "ENEM-2023-1-es",
+  "origem": "ENEM",
+  "ano": 2023,
+  "area": "Linguagens e Códigos",
+  "disciplina": "linguagens",
+  "tema": null,
+  "dificuldade": "nao_classificada",
+  "dificuldade_b_tri": null,
+  "enunciado": "**TEXTO I**\n\n¿QUÉ ME PASA?:  \n¿PorQUE ME CUESTA TANTO ESTUDIAR?  \n¿PORQUE ME CUESTA TANTO CONCENTRARME?  \n¿PoRQUE……  \n¿PORQUÉ…..  \n¿PORQUÉ NO CONSIGO APRENDER COMO LOS DEMÁS?\n\n![](https://enem.dev/broken-image.svg)\n\nDisponível em: www.otrasvoceseneducacion.org. Acesso em: 8 nov. 2022.\n\n**ТЕХТО II**\n\nIshaan Awashi es un niño de 8 años cuyo mundo está plagado de maravillas que nadie más parece apreciar: colores, peces, perros y cometas, que simplemente no son importantes en la vida de los adultos, que parecen más interesados en cosas como los deberes, las notas o la limpieza. E Ishaan parece no poder hacer nada bien en clase. Cuando los problemas que ocasiona superan a sus padres, es internado en un colegio para que le disciplinen. Las cosas no mejoran en el nuevo colegio, donde Ishaan tiene además que aceptar estar lejos de sus padres. Hasta que un dia, el nuevo profesor de arte, Ram Shankar Nikumbh, entra en escena, se interesa por el pequeño Ishaan y todo cambia.\n\nDisponível em: https://elfinalde.com. Acesso em: 26 out. 2021 (adaptado)",
+  "pergunta": "O filme Como estrellas en la tierra aborda o tema da dislexia. Relacionando o cartaz do filme com a sinopse, constata-se que o(a)",
+  "alternativas": {
+   "A": "Olhar diferenciado para com o outro gera mudanças.",
+   "B": "Estudante com dislexia apresenta um tom questionador.",
+   "C": "Abordagem para lidar com a dislexia é pautada na disciplina.",
+   "D": "Contato com os pais prejudica o acompanhamento da dislexia.",
+   "E": "Mudança de interesses ocorre na transição da infância para a vida adulta."
+  },
+  "gabarito": "A",
+  "imagens": [
+   "https://enem.dev/broken-image.svg"
+  ],
+  "fonte": "INEP / enem.dev",
+  "anulado": false
+ },
+ {
+  "id": "ENEM-2023-2-es",
+  "origem": "ENEM",
+  "ano": 2023,
+  "area": "Linguagens e Códigos",
+  "disciplina": "linguagens",
+  "tema": null,
+  "dificuldade": "nao_classificada",
+  "dificuldade_b_tri": null,
+  "enunciado": "",
+  "pergunta": "Me niego rotundamente\nA negar mi voz,\nMi sangre y mi piel.\nY me niego rotundamente\nA dejar de ser yo,\nA dejar de sentirme bien\nCuando miro mi rostro en el es\nCon mi boca\nRotundamente grande\nY mi nariz\nRotundamente hermosa,\nY mis dientes\nRotundamente blancos,\nY mi piel valientemente negra.\nY me niego categóricamente\nA dejar de hablar\nMi lengua, mi acento y mi historia\nY me niego absolutamente\nA ser parte de los que callan,\nDe los que temen,\nDe los que lloran\nPorque me acepto\nRotundamente libre,\nRotundamente negra,\nRotundamente hermosa.\nCAMPELL BARR, S. Disponível em:\nhttps.negracubanateniaqueser.com\nAcesso em 25 out. 2021.\nPara enfatizar caracteristicas e atitudes que reforçam a identidade da mulher negra, o poema da escritora costarriquenha apresenta:",
+  "alternativas": {
+   "A": "Advérbios como \"rotundamente\" e \"categóricamente\".",
+   "B": "Verbos reflexivos como \"me niego\" e \"me acepto\".",
+   "C": "Adjetivos como \"grande\" e \"hermosa\".",
+   "D": "Substantivos como \"sangre\" e \"piel\".",
+   "E": "Adjetivos possessivos como \"mi\" e \"mis\"."
+  },
+  "gabarito": "A",
+  "imagens": [],
+  "fonte": "INEP / enem.dev",
+  "anulado": false
+ },
+ {
+  "id": "ENEM-2023-3-es",
+  "origem": "ENEM",
+  "ano": 2023,
+  "area": "Linguagens e Códigos",
+  "disciplina": "linguagens",
+  "tema": null,
+  "dificuldade": "nao_classificada",
+  "dificuldade_b_tri": null,
+  "enunciado": "**“Caramelos” en sus suelos**\n\nLas tierras de España, tu vista enamoran;\n\nsus gentes; te amistan; ¿“cocinas”?, ¡“te molan”!\n\n¿El plato común?, ¡pues «tortilla/patatas»!;\n\nen bares, figones, o tascas, ¡las «tapas»!;\n\n“sabor nacional”, ¡el «gazpacho», sus «vinos»,\n\n«sangría», y «jamón» de sabrosos cochinos!\n\n(Cual “sellos”, te grabas sus «Típicos Platos»;\n\n¡sabrás por dó pasas, por sólo tu olfato!,\n\n¡si en cada lugar, un sabor peculiar,\n\n“al paso” cautiva tu buen paladar!).\n\n¡Son más que “recetas”!, será “alegoría”!,\n\n¡será “identidad”! (¡hay “reserva” en su «Guía»!);\n\nson platos allende un “timón conductor”,\n\n¡son mar, ríos, sierras!, ¡son valles, son flor!,\n\n¡y aportan “Conventos” a gastronomia,\n\nsus «dulces»! (sabor “celestial”, ¡de ambrosia!).\n\nQUIROZ Y LÓPEZ M. Disponível em: https://pt.calameo.com. Acesso em: 25 out. 2021.",
+  "pergunta": "Nesse poema, o eu poético enaltece a",
+  "alternativas": {
+   "A": "Característica amistosa do povo espanhol.",
+   "B": "Beleza das paisagens naturais da Espanha.",
+   "C": "Variedade de pratos na gastronomia espanhola.",
+   "D": "Relação entre os sentidos do paladar e do olfato na gastronomia.",
+   "E": "Gastronomia como representação da identidade cultural de um povo."
+  },
+  "gabarito": "E",
+  "imagens": [],
+  "fonte": "INEP / enem.dev",
+  "anulado": false
+ },
+ {
+  "id": "ENEM-2023-4-es",
+  "origem": "ENEM",
+  "ano": 2023,
+  "area": "Linguagens e Códigos",
+  "disciplina": "linguagens",
+  "tema": null,
+  "dificuldade": "nao_classificada",
+  "dificuldade_b_tri": null,
+  "enunciado": "Manipular es sembrar en la conciencia y en la mente de la gente ideas, actitudes, conceptos y aspiraciones -incluso falsas, inmorales y deshonestas- que sirvan a los objetivos -ocultos o abiertos- de sus manipuladores.\n\nManipular es una de las primeras cosas que aprendemos en la vida. A muy temprana edad, los bebes descubren el poder del llanto, el berrinche, los pataleos, la risa o alguna “gracia” como recursos para demandar atención, exigir comida, pedir ayuda o simplemente mantener ocupada a la gente. Nuestras actitudes de adultos reflejan lo mucho o poco que algunos maduraron, procesaron y rebasaron ese periodo.\n\nPara que exista un manipulador, debe haber una base de ciudadanos indefensos, dóciles, desinformados. El manipulador es celoso, a veces casi paranoico; no admite cuestionamientos ni quiere que nadie ocupe su espacio, sabe que su vigencia depende de presencia controladora. Todos los días, hay que marcar la línea de discurso, incidir en el debate. El ridículo vale la pena si con ello se logra una cortina de humo.\n\nDisponível em: www.forbes.com.mx. Acesso em: 7 out. 2021 (adaptado).",
+  "pergunta": "Nesse texto, a expressão “cortina de humo” revela que o manipulador",
+  "alternativas": {
+   "A": "Amadurece tardiamente.",
+   "B": "Busca mascarar a verdade.",
+   "C": "Rejeita questionamentos alheios.",
+   "D": "Aproxima-se de pessoas indefesas.",
+   "E": "Faz-se presente de forma controladora."
+  },
+  "gabarito": "B",
+  "imagens": [],
+  "fonte": "INEP / enem.dev",
+  "anulado": false
+ },
+ {
+  "id": "ENEM-2023-5-es",
+  "origem": "ENEM",
+  "ano": 2023,
+  "area": "Linguagens e Códigos",
+  "disciplina": "linguagens",
+  "tema": null,
+  "dificuldade": "nao_classificada",
+  "dificuldade_b_tri": null,
+  "enunciado": "**Que quede claro**\n\nCómo es posible que se cierren\n\ntantas bocas, tantos ojos,\n\ntantas puertas, muchas mentes ante un\n\nacto xenofóbico sin precedentes.\n\nPresidentes, ministros, cancilleres,\n\nautoridades, responsables.\n\n¿Quién pagará el daño causado a familiares?\n\nPor un loco del estrada sin modales. \\[…\\]\n\nSe alejó de aquel lugar donde su color era\n\nmucho más que su color, era su raza.\n\nPersiguiendo un sueño que desapareció,\n\nque se fusionó y terminó en una pesadilla. \\[…\\]\n\nDéjame que te cuente esta historia\n\nque sucedió en el metro de Barcelona,\n\ncuando aquella mañana la injusticia\n\ny xenofobia se juntaron de la mano,\n\nprotagonizando una de las más feas escenas de racismo.\n\nEn aquel vagón viajaba un ángel de color diferente,\n\nen su camino se interpuso aquel inconsciente,\n\nque aún sabiendo lo que hacía,\n\nseguía hablando con su gente.\n\nLe dio al ángel dos patadas en su cara,\n\nse rió de ella sin cambiar la mirada.\n\nY aún anda suelto, aún anda suelto…\n\nORISHAS. In: **Cosita buena**. Delaware: Suerte Publishing LCC, 2008 (fragmento).",
+  "pergunta": "A letra da canção Que quede claro, da banda cubana Orishas, revela o(a)",
+  "alternativas": {
+   "A": "Indignação diante do desrespeito à diversidade.",
+   "B": "Violência característica das grandes metrópoles.",
+   "C": "Preconceito da sociedade com relação ao misticismo.",
+   "D": "Descuido da população com sonhos dos imigrantes.",
+   "E": "Falta de segurança existente no transporte público urbano."
+  },
+  "gabarito": "A",
+  "imagens": [],
+  "fonte": "INEP / enem.dev",
+  "anulado": false
+ }
+]

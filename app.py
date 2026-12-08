@@ -27,6 +27,20 @@ Versao v4 (dez/2026) - prova interativa no site:
   mistura questoes faceis, medias e dificeis, com linha
   DIFICULDADE: em cada questao - e mais variedade de tipos e
   formatos, para a prova nao ficar travada num so estilo.
+- ATUALIZACAO da v4 (08/12/2026, SEM criar v5) - inspirada no
+  estuda.com: RAIO-X de desempenho por area/tema apos a entrega,
+  BANCO DE QUESTOES REAIS DO ENEM (importar_enem.py, API enem.dev),
+  CORRECAO DE REDACAO ENEM 0-1000 POR FOTO (GPT-5 com visao, 2 passos:
+  transcricao literal mostrada antes, depois correcao por competencia
+  em JSON). Videoaula e cronograma NAO entram (fora do escopo).
+- CORRECAO da v4 (08/12/2026, SEM criar v5): a regra de cobertura
+  da v2 exigia 1 subtipo diferente por questao e no maximo 2
+  repeticoes, o que e impossivel numa area de 45 questoes do ENEM
+  (Linguagens tem poucos subtipos de verdade - 23 subtipos em 45
+  questoes ja e boa variedade). Agora provas grandes aceitam ate 6
+  repeticoes do mesmo subtipo e no minimo 20 subtipos em 45
+  questoes (35 no total de 90), e o codigo tenta de novo os lotes
+  repetidos antes de desistir.
 
 Versao v3 (dez/2026) - modo ENEM correto (45 por area, 90 por dia):
 - 1o dia: 45 Linguagens + 45 Humanas + Redacao (proposta, nao redacao pronta).
@@ -61,6 +75,7 @@ Versao v2 (dez/2026) - corrige o bug de cobertura e gabarito:
 - Chave da OpenAI SOMENTE por variavel de ambiente (OPENAI_API_KEY).
   Nunca escreva a chave neste arquivo.
 """
+import base64
 import os
 import re
 import random
@@ -68,7 +83,7 @@ from collections import Counter
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import (
     FileResponse,
@@ -84,6 +99,11 @@ import uuid
 
 from pydantic import BaseModel
 from openai import OpenAI
+
+# Login/cadastro/admin (v4, 08/12/2026): modulo separado auth.py, para
+# nao tocar no codigo de geracao de provas. Sessoes por token HMAC,
+# senhas com hash PBKDF2, usuarios em usuarios.json.
+import auth as auth_mod
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env", override=True)
@@ -124,9 +144,13 @@ SUBTIPOS_POR_TEMA = {
 #   1o dia: 45 Linguagens e Codigos + 45 Ciencias Humanas + Redacao
 #   2o dia: 45 Matematica + 45 Ciencias da Natureza
 #   Total: 180 questoes + Redacao.
-# Cada area tem 45 questoes. Para cobrir 45 questoes com no maximo
-# 2 repeticoes por subtipo, cada area precisa de pelo menos 23
-# subtipos diferentes - por isso as listas abaixo tem 25 itens.
+# Cada area tem 45 questoes. Uma area de 45 questoes NAO pode ter
+# 1 subtipo diferente por questao: Linguagens, por exemplo, tem
+# poucos subtipos de verdade (interpretacao de texto vai se repetir
+# - e o coracao do ENEM). Por isso a regra de cobertura e por
+# tamanho (ver _regras_cobertura): em 45 questoes bastam 20 subtipos
+# diferentes, com no maximo 6 questoes do mesmo subtipo. As listas
+# abaixo tem 25 itens para dar variedade, nao para serem unicas.
 SUBTIPOS_LINGUAGENS = [
     "interpretação de texto", "gramática", "figuras de linguagem",
     "variação linguística", "gêneros textuais", "coesão e coerência",
@@ -407,7 +431,29 @@ def _remover_linha_subtipo(texto):
     return texto.strip()
 
 
+# --- CORRECAO DE REDACAO POR FOTO (atualizacao da v4, estuda.com) ---
+# Modelo com visao (GPT-5, ~US$ 0,019/redacao no pipeline em 2 passos)
+# e limite diario em memoria, sem login: o limite POR PLANO (Aluno 4,
+# Professor 10, Concurseiro 4 redacoes/mes) so pode ser cobrado por
+# usuario quando houver login (fev/2027). Sem login, vale o teto diario
+# global abaixo, para o custo nao estourar. Nunca escreva chave aqui.
+REDACAO_MODELO = os.getenv("REDACAO_MODEL", "gpt-5")
+REDACAO_LIMITE_DIA = int(os.getenv("REDACAO_LIMITE_DIA", "20"))
+REDACAO_CUSTO_USD = 0.019
+REDACAO_LIMITE_MENSAL_PLANO = {"aluno": 4, "professor": 10, "concurseiro": 4}
+REDACAO_TAMANHO_MAX_MB = 10
+_REDACAO_CONTADOR = {"data": None, "total": 0}
+
 app = FastAPI(title="Banco de Provas Brasil")
+
+# Login (v4): cria as contas de admin do Erick e do Bita a partir do
+# .env, se ADMIN_EMAIL_*/ADMIN_SENHA_* estiverem definidos. Nunca
+# quebra a inicializacao: se o .env estiver errado, o site sobe
+# mesmo assim, so sem as contas de admin.
+try:
+    auth_mod.bootstrap_admins()
+except Exception:
+    pass
 
 app.add_middleware(
     CORSMiddleware,
@@ -514,8 +560,11 @@ def download_prova():
 # ------------------------------------------------------- geracao (lotes de 10)
 def _montar_prompt(materia, nivel, tema, inicio, fim, adaptada, seed,
                    subtipos_exigidos=None, subtipos_usados=None,
-                   subtipos_lista=None, perfil_banca=None):
+                   subtipos_lista=None, perfil_banca=None,
+                   total_questoes=None):
     quantidade = fim - inicio + 1
+    # total_questoes e o tamanho da prova inteira (ex.: 45 numa area
+    # do ENEM). Sem ele, usa-se o tamanho deste lote.
     if adaptada:
         instrucao = (
             "MODO PROVA ADAPTADA / LEVE: TEXTO CURTO de 3-4 linhas, "
@@ -544,28 +593,66 @@ def _montar_prompt(materia, nivel, tema, inicio, fim, adaptada, seed,
     # Antes o prompt so dizia "crie N questoes sobre o tema" e a IA
     # repetia o subtipo mais facil (comparacao, personificacao, metafora)
     # em todas as questoes. Agora cada questao tem UM subtipo diferente.
-    conhecidos = _subtipos_conhecidos_para_tema(tema)
+    # A lista de subtipos pode vir do tema (ex.: Figuras de Linguagem)
+    # ou da area do ENEM (subtipos_lista, ex.: os 25 de Linguagens).
+    # Sem ela, o prompt nao dizia a IA quais subtipos existem.
+    conhecidos = subtipos_lista or _subtipos_conhecidos_para_tema(tema)
+    total = total_questoes or quantidade
+    _, max_rep_prompt = _regras_cobertura(total)
     if conhecidos:
         lista = ", ".join(conhecidos)
+        if total <= 12:
+            regra_rep = (
+                "Cada questao DEVE tratar de UM subtipo DIFERENTE. "
+                "NUNCA repita o mesmo subtipo nesta prova."
+            )
+        elif total <= 30:
+            regra_rep = (
+                "Cada questao DEVE tratar de um subtipo, distribuindo "
+                "as questoes por TODA a lista acima. No maximo 2 "
+                "questoes com o mesmo subtipo."
+            )
+        else:
+            # Provas grandes (45+): repetir e normal e necessario -
+            # Linguagens tem poucos subtipos de verdade e interpretacao
+            # de texto e o coracao do ENEM. O que nao pode e a prova
+            # inteira ser so 2 ou 3 subtipos.
+            regra_rep = (
+                "Distribua as questoes por TODA a lista acima, "
+                "incluindo os subtipos menos obvios. Pode repetir um "
+                f"subtipo, no maximo {max_rep_prompt} questoes com o "
+                "mesmo subtipo nesta prova (interpretacao de texto, "
+                "por exemplo, vai se repetir - e normal). O que nao "
+                "pode e a prova inteira ser so com os 2 ou 3 subtipos "
+                "mais faceis."
+            )
         regra_cobertura = (
             "COBERTURA OBRIGATORIA DOS SUBTIPOS: este tema tem varios "
             f"subtipos: {lista}. "
-            "Cada questao DEVE tratar de UM subtipo DIFERENTE. "
-            "Em provas de ate 12 questoes, NUNCA repita o mesmo subtipo. "
-            "Em provas maiores, no maximo 2 questoes com o mesmo subtipo. "
-            "Nao faca a prova inteira so com os 2 ou 3 subtipos mais "
-            "faceis: distribua as questoes por TODA a lista acima, "
-            "incluindo os subtipos menos obvios. Cada questao com um "
-            "TEXTO BASE diferente, sobre o subtipo dela."
+            + regra_rep + " "
+            "Cada questao com um TEXTO BASE diferente, sobre o subtipo dela."
         )
     else:
+        if total <= 12:
+            regra_rep = (
+                "planeje subtipos/subtopicos DIFERENTES dentro do tema, um "
+                "para cada questao. NUNCA repita o mesmo subtipo/subtopico."
+            )
+        elif total <= 30:
+            regra_rep = (
+                "planeje subtipos/subtopicos DIFERENTES dentro do tema, um "
+                "para cada questao. No maximo 2 questoes com o mesmo subtipo."
+            )
+        else:
+            regra_rep = (
+                "planeje subtipos/subtopicos DIFERENTES dentro do tema e "
+                "distribua as questoes por eles. Pode repetir um subtipo, "
+                f"no maximo {max_rep_prompt} vezes nesta prova. Nao faca "
+                "a prova inteira sobre um unico subtipo do tema."
+            )
         regra_cobertura = (
             "COBERTURA OBRIGATORIA DOS SUBTIPOS: antes de escrever, "
-            "planeje subtipos/subtopicos DIFERENTES dentro do tema, um "
-            "para cada questao. Em provas de ate 12 questoes, NUNCA "
-            "repita o mesmo subtipo/subtopico. Em provas maiores, no "
-            "maximo 2 questoes com o mesmo subtipo. Nao faca a prova "
-            "inteira sobre um unico subtipo do tema."
+            + regra_rep
         )
     if subtipos_exigidos:
         regra_cobertura += (
@@ -573,10 +660,23 @@ def _montar_prompt(materia, nivel, tema, inicio, fim, adaptada, seed,
             + ", ".join(subtipos_exigidos) + "."
         )
     if subtipos_usados:
-        regra_cobertura += (
-            "\nSUBTIPOS JA USADOS NOS LOTES ANTERIORES (NAO repita nenhum "
-            "deles neste lote): " + ", ".join(subtipos_usados) + "."
-        )
+        if total <= 12:
+            regra_cobertura += (
+                "\nSUBTIPOS JA USADOS NOS LOTES ANTERIORES (NAO repita nenhum "
+                "deles neste lote): " + ", ".join(subtipos_usados) + "."
+            )
+        else:
+            # Em provas grandes nao da para proibir a repeticao: a
+            # lista tem 25 subtipos e a prova tem 45 questoes. So
+            # pede para preferir os ainda nao usados.
+            regra_cobertura += (
+                "\nSUBTIPOS JA USADOS NOS LOTES ANTERIORES: "
+                + ", ".join(subtipos_usados) + ". "
+                "Prefira subtipos ainda nao usados neste lote, mas pode "
+                "repetir um subtipo ja usado se for preciso para "
+                "completar o lote, respeitando o maximo de repeticoes "
+                "da regra acima."
+            )
 
     # --- PERFIL DA BANCA (atualizacao da v4, so no Concurso) ---
     # Gera questoes NOVAS no estilo/dificuldade da banca - nunca copia
@@ -670,7 +770,7 @@ REGRAS OBRIGATORIAS - nao quebre nenhuma:
    certas por todo o lote, sem deixar nenhuma letra com 0 acertos
    e sem deixar nenhuma letra dominando a prova.
 5. Todas as questoes sao SOMENTE da materia e do tema acima, cada
-   uma de um subtipo diferente, como na regra de cobertura.
+   uma de um subtipo, seguindo a regra de cobertura acima.
 6. Nao escreva "GABARITO GERAL" nem gabarito no meio da prova:
    o gabarito de cada questao vai na linha GABARITO: logo apos ela.
 8. Se a questao tiver figura, tabela ou grafico, escreva uma linha
@@ -848,6 +948,31 @@ def _contagem_gabarito(blocos):
     return " ".join(f"{letra}:{contagem.get(letra, 0)}" for letra in LETRAS)
 
 
+def _regras_cobertura(quantidade):
+    """Minimo de subtipos diferentes e maximo de repeticoes, por tamanho.
+
+    A regra da v2 (1 subtipo por questao, no maximo 2 repeticoes)
+    funciona ate 12 questoes, mas e impossivel numa area de 45 do
+    ENEM: Linguagens tem poucos subtipos de verdade e interpretacao
+    de texto vai se repetir - 23 subtipos em 45 questoes, com ate 6
+    do mesmo subtipo, ja e uma boa variedade. Por isso:
+    - ate 12 questoes: 1 subtipo por questao, sem repetir;
+    - 13 a 30: metade dos subtipos tem de ser diferente, max. 2 rep.;
+    - 31 a 60 (area do ENEM, 45): min. 20 subtipos (25 se 60), max. 6 rep.;
+    - acima de 60: min. 35 subtipos, max. 6 repeticoes.
+    Devolve (distintos_min, max_rep).
+    """
+    if quantidade <= 12:
+        return quantidade, 1
+    if quantidade <= 30:
+        return (quantidade + 1) // 2, 2
+    if quantidade <= 45:
+        return 20, 6
+    if quantidade <= 60:
+        return 25, 6
+    return 35, 6
+
+
 def _avaliar_cobertura(blocos, quantidade, tema):
     """Quantos subtipos diferentes a prova cobre e quantas repeticoes."""
     subtipos = [b.get("subtipo") for b in blocos if b.get("subtipo")]
@@ -862,7 +987,8 @@ def _avaliar_cobertura(blocos, quantidade, tema):
 
 def _gerar_lote(client, materia, nivel, tema, inicio, fim, adaptada,
                 subtipos_exigidos=None, subtipos_usados=None,
-                subtipos_lista=None, perfil_banca=None):
+                subtipos_lista=None, perfil_banca=None,
+                total_questoes=None):
     seed = random.randint(1000, 999999)
     prompt = _montar_prompt(
         materia, nivel, tema, inicio, fim, adaptada, seed,
@@ -870,6 +996,7 @@ def _gerar_lote(client, materia, nivel, tema, inicio, fim, adaptada,
         subtipos_usados=subtipos_usados,
         subtipos_lista=subtipos_lista,
         perfil_banca=perfil_banca,
+        total_questoes=total_questoes,
     )
     r = client.chat.completions.create(
         model="gpt-4o-mini",
@@ -911,6 +1038,7 @@ def _gerar_blocos(client, materia, nivel, tema, quantidade, adaptada,
             subtipos_usados=subtipos_usados or None,
             subtipos_lista=subtipos_lista,
             perfil_banca=perfil_banca,
+            total_questoes=quantidade,
         )
         if not lote:
             lote = _gerar_lote(
@@ -918,6 +1046,7 @@ def _gerar_blocos(client, materia, nivel, tema, quantidade, adaptada,
                 subtipos_usados=subtipos_usados or None,
                 subtipos_lista=subtipos_lista,
                 perfil_banca=perfil_banca,
+                total_questoes=quantidade,
             )
         coletados.extend(lote)
         for item in lote:
@@ -937,6 +1066,7 @@ def _gerar_blocos(client, materia, nivel, tema, quantidade, adaptada,
             subtipos_usados=subtipos_usados or None,
             subtipos_lista=subtipos_lista,
             perfil_banca=perfil_banca,
+            total_questoes=quantidade,
         )
         coletados.extend(lote)
         for item in lote:
@@ -954,11 +1084,28 @@ def _gerar_blocos(client, materia, nivel, tema, quantidade, adaptada,
         )
     coletados = coletados[:quantidade]
 
-    # --- Substituir questoes repetidas por subtipos que faltam (v2) ---
-    max_rep = 1 if quantidade <= 12 else 2
+    # --- Cobertura por tamanho da prova (correcao da v4, 08/12/2026) ---
+    # A regra da v2 (1 subtipo por questao, max. 2 repeticoes) e
+    # impossivel numa area de 45 do ENEM: 23 subtipos em 45 questoes,
+    # com ate 6 do mesmo subtipo, ja e boa variedade. Ver
+    # _regras_cobertura: ate 12 questoes a regra antiga continua;
+    # 45 questoes aceitam min. 20 subtipos e max. 6 repeticoes.
     conhecidos = subtipos_lista or _subtipos_conhecidos_para_tema(tema)
+    if conhecidos:
+        distintos_min, max_rep = _regras_cobertura(quantidade)
+    else:
+        distintos_min = max(1, (quantidade * 4 + 4) // 5)
+        _, max_rep = _regras_cobertura(quantidade)
     distintos, rep, unicos = _avaliar_cobertura(coletados, quantidade, tema)
-    if rep > max_rep:
+
+    def _trocar_repetidas():
+        """Gera de novo, uma por uma, as questoes que passaram do
+        maximo de repeticoes, pedindo um subtipo que ainda falta.
+        Cada chamada usa seed diferente (o _gerar_lote sorteia um
+        seed novo), entao a IA varia a cada tentativa. Devolve True
+        se trocou ao menos uma questao."""
+        trocou = False
+        _d, _r, _u = _avaliar_cobertura(coletados, quantidade, tema)
         vistos = {}
         for idx, item in enumerate(coletados):
             sub = item.get("subtipo")
@@ -967,39 +1114,65 @@ def _gerar_blocos(client, materia, nivel, tema, quantidade, adaptada,
             vistos[sub] = vistos.get(sub, 0) + 1
             if vistos[sub] > max_rep:
                 faltantes = (
-                    [s for s in conhecidos if s not in unicos]
+                    [s for s in conhecidos if s not in _u]
                     if conhecidos else None
                 )
                 reposicao = _gerar_lote(
                     client, materia, nivel, tema, idx + 1, idx + 1, adaptada,
                     subtipos_exigidos=faltantes[:1] if faltantes else None,
-                    subtipos_usados=unicos,
+                    subtipos_usados=_u,
                     subtipos_lista=subtipos_lista,
                     perfil_banca=perfil_banca,
+                    total_questoes=quantidade,
                 )
                 if reposicao:
                     novo = reposicao[0]
-                    if novo.get("subtipo") and novo["subtipo"] not in unicos:
+                    # Aceita a troca se ela trouxer um subtipo novo ou
+                    # se ela baixar a repeticao do subtipo trocado.
+                    if novo.get("subtipo") and (
+                        novo["subtipo"] not in _u
+                        or novo["subtipo"] != sub
+                    ):
                         coletados[idx] = novo
-                        unicos.append(novo["subtipo"])
+                        trocou = True
+                        if novo["subtipo"] not in _u:
+                            _u.append(novo["subtipo"])
                         if novo["subtipo"] not in subtipos_usados:
                             subtipos_usados.append(novo["subtipo"])
-        distintos, rep, unicos = _avaliar_cobertura(coletados, quantidade, tema)
+        return trocou
+
+    # Tentativa inicial + ate 2 tentativas extras, so nas questoes
+    # que repetiram demais (nao gera a prova inteira de novo).
+    for _tentativa in range(3):
+        distintos, rep, unicos = _avaliar_cobertura(
+            coletados, quantidade, tema
+        )
+        if distintos >= distintos_min and rep <= max_rep:
+            break
+        if not _trocar_repetidas():
+            break
+        if on_progress:
+            on_progress(
+                len(coletados), quantidade,
+                f"Ajustando a variedade da prova "
+                f"(tentativa {_tentativa + 1} de 3)",
+            )
+    distintos, rep, unicos = _avaliar_cobertura(coletados, quantidade, tema)
 
     # --- Cobertura minima: se nao cobrir, erro claro, nao prova repetida ---
-    if conhecidos:
-        distintos_min = quantidade if quantidade <= 12 else (quantidade + 1) // 2
-    else:
-        distintos_min = max(1, (quantidade * 4 + 4) // 5)
     if distintos < distintos_min or rep > max_rep:
         raise RuntimeError(
             f"A IA nao conseguiu cobrir o tema com variedade suficiente: "
             f"foram {distintos} subtipo(s) diferente(s) em {quantidade} "
             f"questoes de {materia} ({tema or 'sem tema'}), "
             f"com ate {rep} questao(oes) do mesmo subtipo. "
+            f"Para uma prova de {quantidade} questoes, o minimo e "
+            f"{distintos_min} subtipo(s) diferente(s) e no maximo "
+            f"{max_rep} questao(oes) do mesmo subtipo. "
             f"Subtipos que apareceram: {', '.join(unicos) if unicos else 'nenhum identificado'}. "
-            "Nenhuma prova repetitiva foi entregue. Tente novamente - "
-            "a IA gera subtipos diferentes a cada tentativa."
+            "Nenhuma prova repetitiva foi entregue. "
+            "Tente gerar novamente - a cada tentativa a IA varia os "
+            "subtipos e costuma cobrir mais."
         )
 
     coletados = _equilibrar_gabarito(coletados)
@@ -1190,6 +1363,27 @@ def _gerar_enem_completo(modo, on_progress=None):
         contagens[area["titulo"]] = contagem
         subtipos_por_area[area["titulo"]] = subtipos
 
+    # Cobertura total do ENEM (correcao da v4): numa prova de 90
+    # questoes, aceitam-se pelo menos 35 subtipos diferentes no
+    # total (70 numa de 180). Cada area ja exige no minimo 20, entao
+    # isso normalmente passa folgado - e so uma rede de seguranca.
+    if total_geral >= 90:
+        todos_subtipos = []
+        for lista_area in subtipos_por_area.values():
+            for sub in lista_area:
+                if sub not in todos_subtipos:
+                    todos_subtipos.append(sub)
+        minimo_total = 35 if total_geral <= 90 else 70
+        if len(todos_subtipos) < minimo_total:
+            raise RuntimeError(
+                f"A IA nao conseguiu cobrir o ENEM com variedade "
+                f"suficiente: foram {len(todos_subtipos)} subtipo(s) "
+                f"diferente(s) em {total_geral} questoes, e o minimo "
+                f"para essa prova e {minimo_total}. Nenhuma prova "
+                "repetitiva foi entregue. Tente gerar novamente - a "
+                "cada tentativa a IA varia os subtipos."
+            )
+
     redacao_texto = ""
     if com_redacao:
         if on_progress:
@@ -1376,6 +1570,259 @@ def gerar_enem_stream(modo: str = "dia1"):
     return StreamingResponse(eventos(), media_type="text/event-stream")
 
 
+# --------------------------------------- BANCO REAL DO ENEM (v4, estuda.com)
+# Questoes REAIS do ENEM (2009-2023, API publica enem.dev, gabarito
+# oficial do INEP), em vez de so gerar questoes novas com IA. O banco
+# vive em banco_enem.json (gerado por importar_enem.py, que baixa da
+# API e normaliza). Sem o arquivo, o endpoint explica como importar -
+# nunca inventa questao "real". Imagens: o JSON guarda so a URL da
+# imagem original (enem.dev/INEP); o site nao baixa nem hospeda imagem.
+_BANCO_ENEM_CACHE = {"carregado": False, "questoes": []}
+AREAS_ENEM_BANCO = {
+    "linguagens": "Linguagens e Códigos",
+    "humanas": "Ciências Humanas",
+    "natureza": "Ciências da Natureza",
+    "matematica": "Matemática",
+}
+
+
+def _carregar_banco_enem():
+    """Carrega banco_enem.json uma vez (cache em memoria)."""
+    if _BANCO_ENEM_CACHE["carregado"]:
+        return _BANCO_ENEM_CACHE["questoes"]
+    caminho = BASE_DIR / "banco_enem.json"
+    questoes = []
+    if caminho.exists():
+        try:
+            dados = json.loads(caminho.read_text(encoding="utf-8"))
+            if isinstance(dados, list):
+                questoes = [q for q in dados
+                            if isinstance(q, dict)
+                            and q.get("alternativas")
+                            and q.get("gabarito") in LETRAS]
+        except Exception:
+            questoes = []
+    _BANCO_ENEM_CACHE["questoes"] = questoes
+    _BANCO_ENEM_CACHE["carregado"] = True
+    return questoes
+
+
+@app.get("/gerar_enem_real")
+def gerar_enem_real(quantidade: int = 10, area: str = "todas",
+                    ano: int = 0, dificuldade: str = "todas"):
+    """Simulado com QUESTOES REAIS do ENEM, sorteadas do banco.
+
+    Monta a prova sorteando questoes reais (sem gerar com IA) e
+    devolve para responder no site, como as outras: o gabarito
+    oficial so aparece depois de Entregar prova."""
+    banco = _carregar_banco_enem()
+    if not banco:
+        return {"erro": "Banco de questões reais do ENEM ainda não "
+                        "importado. Rode no computador: "
+                        "python importar_enem.py --anos 2009-2023 "
+                        "(baixa da API pública enem.dev, grátis, e "
+                        "cria o arquivo banco_enem.json). Depois suba "
+                        "o banco_enem.json junto com o projeto.",
+                "prova_id": None, "questoes": []}
+    if quantidade < 1:
+        quantidade = 1
+    if quantidade > MAX_QUESTOES:
+        quantidade = MAX_QUESTOES
+    area_norm = (area or "todas").strip().lower()
+    dif_norm = (dificuldade or "todas").strip().lower()
+    filtradas = []
+    for q in banco:
+        q_area = str(q.get("area") or "").strip().lower()
+        if area_norm not in ("todas", "todas as áreas", ""):
+            alvo = AREAS_ENEM_BANCO.get(area_norm, area_norm)
+            if q_area not in (area_norm, alvo.lower()):
+                continue
+        if ano and int(q.get("ano") or 0) != int(ano):
+            continue
+        if dif_norm not in ("todas", ""):
+            if str(q.get("dificuldade") or "").strip().lower() != dif_norm:
+                continue
+        filtradas.append(q)
+    if not filtradas:
+        return {"erro": "Nenhuma questão real do ENEM encontrada com "
+                        "esses filtros (área/ano/dificuldade). Tente "
+                        "ampliar os filtros ou importar mais anos.",
+                "prova_id": None, "questoes": []}
+    if len(filtradas) < quantidade:
+        return {"erro": f"O banco tem apenas {len(filtradas)} questão(ões) "
+                        f"real(is) com esses filtros, e você pediu "
+                        f"{quantidade}. Importe mais anos com "
+                        f"importar_enem.py ou peça menos questões.",
+                "prova_id": None, "questoes": []}
+    sorteadas = random.sample(filtradas, quantidade)
+    questoes = []
+    blocos_falsos = []
+    for i, q in enumerate(sorteadas, start=1):
+        alternativas = {str(k).upper(): str(v)
+                        for k, v in (q.get("alternativas") or {}).items()}
+        texto_base = str(q.get("enunciado") or q.get("contexto") or "")
+        pergunta = str(q.get("pergunta") or q.get("alternativesIntroduction")
+                       or "Qual é a alternativa correta?")
+        questoes.append({
+            "numero": i,
+            "area": q.get("area") or "ENEM",
+            "subtipo": q.get("disciplina") or q.get("area"),
+            "dificuldade": q.get("dificuldade") or "Não classificada",
+            "texto_base": texto_base,
+            "contexto_visual": "",
+            "pergunta": pergunta,
+            "alternativas": alternativas,
+            "imagens": q.get("imagens") or [],
+            "fonte": q.get("fonte") or "INEP / enem.dev",
+            "ano": q.get("ano"),
+        })
+        blocos_falsos.append({
+            "gabarito": str(q.get("gabarito")).strip().upper(),
+            "subtipo": q.get("disciplina") or q.get("area"),
+            "dificuldade": q.get("dificuldade"),
+        })
+    prova_id = _guardar_prova("Simulado com questões reais do ENEM",
+                              blocos_falsos, modo="enem-real",
+                              questoes=questoes)
+    return _sem_gabarito(
+        prova_id, "Simulado com questões reais do ENEM", questoes,
+        len(questoes))
+
+
+# --------------------------------- CORRECAO DE REDACAO POR FOTO (v4)
+# ENEM 0-1000 por foto, com IA com visao (GPT-5, ~US$ 0,019/redacao).
+# Pipeline em 2 passos, como na especificacao de 04/12/2026:
+#   1. foto -> TRANSCRICAO literal (mostrada antes de corrigir);
+#   2. transcricao -> CORRECAO por competencia, em JSON.
+# Sem chave configurada, devolve erro claro (nao inventa nota).
+def _chamar_visao(client, modelo, mensagens, max_tokens, usar_json=False):
+    kwargs = {
+        "model": modelo,
+        "messages": mensagens,
+        "temperature": 0,
+        "max_tokens": max_tokens,
+    }
+    if usar_json:
+        kwargs["response_format"] = {"type": "json_object"}
+    return client.chat.completions.create(**kwargs)
+
+
+@app.post("/corrigir_redacao")
+async def corrigir_redacao(arquivo: UploadFile = File(...),
+                           plano: str = Form("aluno"),
+                           tema: str = Form("")):
+    """Corrige uma redacao ENEM por foto (0-1000, por competencia).
+
+    Recebe a foto (multipart, ate 10 MB), transcreve a letra a mao,
+    mostra a transcricao e corrige por competencia. Limite: teto
+    diario global (REDACAO_LIMITE_DIA, padrao 20/dia) enquanto nao
+    ha login; o limite mensal por plano (Aluno 4, Professor 10,
+    Concurseiro 4) passa a valer por usuario com o login."""
+    global _REDACAO_CONTADOR
+    try:
+        plano_norm = (plano or "aluno").strip().lower()
+        limite_plano = REDACAO_LIMITE_MENSAL_PLANO.get(plano_norm, 4)
+        hoje = time.strftime("%Y-%m-%d")
+        if _REDACAO_CONTADOR["data"] != hoje:
+            _REDACAO_CONTADOR = {"data": hoje, "total": 0}
+        if _REDACAO_CONTADOR["total"] >= REDACAO_LIMITE_DIA:
+            return {"erro": "Limite diario de correcoes de redacao "
+                            f"atingido ({REDACAO_LIMITE_DIA}/dia). "
+                            "Tente novamente amanha."}
+        if not (arquivo.content_type or "").startswith("image/"):
+            return {"erro": "Envie uma foto da redacao (imagem JPG ou PNG)."}
+        dados = await arquivo.read()
+        if len(dados) > REDACAO_TAMANHO_MAX_MB * 1024 * 1024:
+            return {"erro": "A foto e muito grande (maximo "
+                            f"{REDACAO_TAMANHO_MAX_MB} MB). Tire uma foto "
+                            "menor ou reduza a imagem."}
+        if len(dados) < 1000:
+            return {"erro": "A foto parece vazia ou corrompida. "
+                            "Tire outra foto da redacao."}
+        client = _get_client()
+        imagem_b64 = base64.b64encode(dados).decode("ascii")
+        url_imagem = f"data:{arquivo.content_type};base64,{imagem_b64}"
+        # Passo 1 - transcricao literal da letra a mao.
+        r1 = _chamar_visao(client, REDACAO_MODELO, [{
+            "role": "user",
+            "content": [
+                {"type": "text", "text": (
+                    "Transcreva LITERALMENTE o texto desta redacao "
+                    "escrita a mao, palavra por palavra, mantendo os "
+                    "erros de ortografia e acentuacao como estao no "
+                    "papel. Nao corrija nada, nao resuma, nao complete "
+                    "o texto. Devolva SOMENTE a transcricao.")},
+                {"type": "image_url",
+                 "image_url": {"url": url_imagem}},
+            ]}], max_tokens=1500)
+        transcricao = (r1.choices[0].message.content or "").strip()
+        if len(transcricao) < 20:
+            return {"erro": "Nao consegui ler a letra da foto. Tire "
+                            "outra foto, com boa luz e a folha inteira "
+                            "visivel.",
+                    "transcricao": transcricao}
+        # Passo 2 - correcao por competencia (ENEM, 0-1000).
+        prompt_correcao = (
+            "Voce e um corretor oficial do ENEM. Corrija a redacao "
+            "abaixo, seguindo as 5 competencias do ENEM, cada uma de "
+            "0 a 200 pontos (0, 40, 80, 120, 160 ou 200). "
+            "Competencia 1: dominio da norma culta. Competencia 2: "
+            "compreensao do tema e do tipo dissertativo-argumentativo. "
+            "Competencia 3: selecao e organizacao de argumentos. "
+            "Competencia 4: coesao (conectivos, progressao). "
+            "Competencia 5: proposta de intervencao com direitos "
+            "humanos. Tema da redacao: "
+            + (tema.strip() if tema and tema.strip() else "tema do ENEM")
+            + ". Devolva SOMENTE JSON, exatamente neste formato: "
+            '{"competencias": {"c1": 0, "c2": 0, "c3": 0, "c4": 0, '
+            '"c5": 0}, "comentarios": {"c1": "...", "c2": "...", '
+            '"c3": "...", "c4": "...", "c5": "..."}, '
+            '"erros_principais": ["...", "..."], '
+            '"elogios": ["...", "..."]}. '
+            "Redacao transcrita:\n\n" + transcricao
+        )
+        r2 = _chamar_visao(client, REDACAO_MODELO, [{
+            "role": "user",
+            "content": [{"type": "text", "text": prompt_correcao}],
+        }], max_tokens=2000, usar_json=True)
+        try:
+            correcao = json.loads(r2.choices[0].message.content or "{}")
+        except Exception:
+            return {"erro": "A IA nao devolveu a correcao em formato "
+                            "valido. Tente enviar a foto novamente.",
+                    "transcricao": transcricao}
+        competencias = correcao.get("competencias") or {}
+        notas = []
+        for chave in ("c1", "c2", "c3", "c4", "c5"):
+            try:
+                valor = int(competencias.get(chave, 0))
+            except (TypeError, ValueError):
+                valor = 0
+            notas.append(max(0, min(200, valor)))
+        nota_total = sum(notas)
+        _REDACAO_CONTADOR["total"] += 1
+        return {
+            "transcricao": transcricao,
+            "nota": nota_total,
+            "competencias": {
+                "c1": notas[0], "c2": notas[1], "c3": notas[2],
+                "c4": notas[3], "c5": notas[4],
+            },
+            "comentarios": correcao.get("comentarios") or {},
+            "erros_principais": correcao.get("erros_principais") or [],
+            "elogios": correcao.get("elogios") or [],
+            "tema": tema.strip() if tema else None,
+            "plano": plano_norm,
+            "limite_mensal_plano": limite_plano,
+            "custo_estimado_usd": REDACAO_CUSTO_USD,
+            "modelo": REDACAO_MODELO,
+        }
+    except RuntimeError as e:
+        return {"erro": str(e)}
+    except Exception as e:
+        return {"erro": f"Nao foi possivel corrigir a redacao: {e}"}
+
+
 # ------------------------------------------------- PROVA INTERATIVA (v4)
 # O aluno/concurseiro responde no site e so ve o resultado DEPOIS
 # de clicar em "Entregar prova". O gabarito fica guardado aqui, no
@@ -1389,6 +1836,9 @@ PROVAS_ATIVAS = {}
 class EntregaProva(BaseModel):
     prova_id: str
     respostas: dict = {}
+    # Token de login (opcional): se o aluno estiver logado, o
+    # resultado fica salvo no historico da conta dele.
+    token: str = ""
 
 
 def _extrair_campos(bloco):
@@ -1446,15 +1896,34 @@ def _estruturar_blocos(blocos, inicio=1, area=None):
             for i, b in enumerate(blocos, start=inicio)]
 
 
-def _guardar_prova(titulo, blocos, redacao=None, modo=None):
-    """Guarda o gabarito no servidor e devolve o id da prova."""
+def _guardar_prova(titulo, blocos, redacao=None, modo=None, questoes=None):
+    """Guarda o gabarito no servidor e devolve o id da prova.
+
+    Guarda tambem os metadados de cada questao (area, subtipo,
+    dificuldade) para o RAIO-X: sem eles nao da para dizer onde o
+    aluno errou mais. `questoes` sao as questoes ja estruturadas
+    (com area/subtipo/dificuldade); sem elas, usa-se o que houver
+    nos blocos brutos."""
     prova_id = uuid.uuid4().hex[:12]
+    if questoes:
+        meta = [{
+            "area": q.get("area") or titulo,
+            "subtipo": q.get("subtipo"),
+            "dificuldade": q.get("dificuldade"),
+        } for q in questoes]
+    else:
+        meta = [{
+            "area": titulo,
+            "subtipo": b.get("subtipo"),
+            "dificuldade": b.get("dificuldade"),
+        } for b in blocos]
     PROVAS_ATIVAS[prova_id] = {
         "titulo": titulo,
         "gabaritos": [b["gabarito"] for b in blocos],
         "total": len(blocos),
         "redacao": redacao,
         "modo": modo,
+        "questoes_meta": meta,
     }
     return prova_id
 
@@ -1494,7 +1963,7 @@ def gerar_prova_interativa(
             client, materia, nivel, tema, quantidade, eh_adaptada)
         questoes = _estruturar_blocos(blocos, 1)
         prova_id = _guardar_prova(
-            f"Simulado - {materia} ({nivel})", blocos)
+            f"Simulado - {materia} ({nivel})", blocos, questoes=questoes)
         return _sem_gabarito(prova_id, f"Simulado - {materia} ({nivel})",
                              questoes, len(questoes))
     except Exception as e:
@@ -1527,7 +1996,7 @@ def gerar_concurso_interativo(
             redacao = _gerar_proposta_redacao(client, tema_redacao)
         prova_id = _guardar_prova(
             f"Concurso - {banca} - {materia}", blocos,
-            redacao=redacao, modo="concurso")
+            redacao=redacao, modo="concurso", questoes=questoes)
         return _sem_gabarito(
             prova_id, f"Concurso - {banca} - {materia}", questoes,
             len(questoes), redacao=redacao, tema_redacao=tema_redacao,
@@ -1586,7 +2055,7 @@ def _gerar_enem_estruturado(modo, on_progress=None):
         tema_redacao = _escolher_tema_redacao()
         redacao = _gerar_proposta_redacao(client, tema_redacao)
     prova_id = _guardar_prova(titulo, blocos_todos, redacao=redacao,
-                              modo=f"enem-{modo}")
+                              modo=f"enem-{modo}", questoes=questoes)
     return _sem_gabarito(prova_id, titulo, questoes, len(questoes),
                          redacao=redacao, tema_redacao=tema_redacao,
                          com_redacao=com_redacao)
@@ -1647,6 +2116,52 @@ def gerar_enem_interativo_stream(modo: str = "dia1"):
     return StreamingResponse(eventos(), media_type="text/event-stream")
 
 
+def _grupo_raio_x(registros):
+    """Um grupo do Raio-X: total, acertos e percentual."""
+    total = len(registros)
+    acertos = sum(1 for r in registros if r["acertou"])
+    return {
+        "total": total,
+        "acertos": acertos,
+        "erros": total - acertos,
+        "percentual": round(acertos / total * 100) if total else 0,
+    }
+
+
+def _calcular_raio_x(prova, detalhes):
+    """Raio-X de desempenho (estuda.com): por area, por tema/subtipo
+    e por dificuldade, com os pontos fracos em destaque.
+
+    Sem login ainda, o historico fica no navegador do aluno
+    (localStorage); aqui so sai o Raio-X desta prova."""
+    meta = prova.get("questoes_meta") or []
+    por_area, por_subtipo, por_dificuldade = {}, {}, {}
+    for i, det in enumerate(detalhes):
+        m = meta[i] if i < len(meta) else {}
+        area = m.get("area") or "Geral"
+        subtipo = m.get("subtipo") or "Geral"
+        dificuldade = m.get("dificuldade") or "Não informada"
+        por_area.setdefault(area, []).append(det)
+        por_subtipo.setdefault(subtipo, []).append(det)
+        por_dificuldade.setdefault(dificuldade, []).append(det)
+    raio = {
+        "por_area": {k: _grupo_raio_x(v) for k, v in por_area.items()},
+        "por_subtipo": {k: _grupo_raio_x(v) for k, v in por_subtipo.items()},
+        "por_dificuldade": {
+            k: _grupo_raio_x(v) for k, v in por_dificuldade.items()},
+    }
+    # Pontos fracos: grupos com pelo menos 2 questoes e menos de 60%.
+    fracos = []
+    for tipo, grupos in (("area", raio["por_area"]),
+                         ("tema", raio["por_subtipo"])):
+        for nome, g in grupos.items():
+            if g["total"] >= 2 and g["percentual"] < 60:
+                fracos.append({"tipo": tipo, "nome": nome, **g})
+    fracos.sort(key=lambda x: (x["percentual"], -x["total"]))
+    raio["pontos_fracos"] = fracos[:5]
+    return raio
+
+
 @app.post("/entregar_prova")
 def entregar_prova(entrega: EntregaProva):
     """Corrige a prova respondida no site. So aqui o gabarito e
@@ -1678,6 +2193,25 @@ def entregar_prova(entrega: EntregaProva):
             "acertou": acertou,
         })
     nota = round(acertos / total * 1000) if total else 0
+    # Login (v4): se o aluno entregou logado, salva o resultado no
+    # historico da conta dele e, se a prova tinha redacao, coloca a
+    # redacao na fila de pendentes do painel de admin. Sem login, o
+    # resultado aparece so na hora, como antes.
+    usuario_logado = None
+    if entrega.token:
+        usuario_logado = auth_mod.verificar_token(entrega.token)
+    if usuario_logado:
+        auth_mod.registrar_historico(
+            usuario_logado["id"], prova["titulo"], total, acertos, nota,
+            redacao_tema=prova.get("tema_redacao"))
+        if prova.get("redacao"):
+            # A proposta de redacao vem como texto; o tema e a
+            # primeira linha dele (ou "Redacao", se nao der para ler).
+            texto_redacao = str(prova["redacao"]).strip().split("\n")[0]
+            tema_redacao = texto_redacao[:120] if texto_redacao else "Redação"
+            auth_mod.registrar_redacao_pendente(
+                usuario_logado["id"], usuario_logado["nome"],
+                tema_redacao, prova["titulo"])
     return {
         "prova_id": entrega.prova_id,
         "titulo": prova["titulo"],
@@ -1687,5 +2221,138 @@ def entregar_prova(entrega: EntregaProva):
         "erros": total - acertos,
         "nota": nota,
         "detalhes": detalhes,
+        "raio_x": _calcular_raio_x(prova, detalhes),
         "redacao": prova.get("redacao"),
+        "historico_salvo": bool(usuario_logado),
     }
+
+
+# ============================================================ LOGIN (v4)
+# Login, cadastro e painel de admin. Tudo passa por auth.py; aqui
+# ficam so as rotas. O login e OPCIONAL na beta: sem login, o site
+# funciona como antes (prova na hora, resultado so na tela). Com
+# login, o resultado fica salvo no historico da conta.
+# Nenhuma senha ou chave aparece aqui: admins vem do .env
+# (ADMIN_EMAIL_ERICK / ADMIN_SENHA_ERICK e ADMIN_EMAIL_BITA /
+# ADMIN_SENHA_BITA) e o token e assinado com SECRET_KEY.
+
+class CadastroLogin(BaseModel):
+    nome: str = ""
+    email: str = ""
+    senha: str = ""
+
+
+class NovoCorretor(BaseModel):
+    nome: str = ""
+    email: str = ""
+    especialidade: str = ""
+
+
+def _usuario_do_token(request: Request):
+    """Le o token do cabecalho 'Authorization: Bearer <token>'."""
+    auth_header = request.headers.get("authorization", "")
+    if auth_header.lower().startswith("bearer "):
+        return auth_mod.verificar_token(auth_header[7:].strip())
+    return None
+
+
+def _exigir_admin(request: Request):
+    """Devolve (usuario_admin, erro). Erro e None quando pode entrar."""
+    usuario = _usuario_do_token(request)
+    if not usuario:
+        return None, "Faca login para acessar o painel."
+    if usuario.get("papel") != "admin":
+        return None, ("Acesso negado: esta pagina e so para "
+                       "administradores (Erick e Bita).")
+    return usuario, None
+
+
+@app.get("/login")
+def pagina_login():
+    return FileResponse(BASE_DIR / "login.html")
+
+
+@app.get("/cadastro")
+def pagina_cadastro():
+    return FileResponse(BASE_DIR / "cadastro.html")
+
+
+@app.get("/admin")
+def pagina_admin():
+    return FileResponse(BASE_DIR / "admin.html")
+
+
+@app.get("/historico")
+def pagina_historico():
+    return FileResponse(BASE_DIR / "historico.html")
+
+
+@app.post("/api/cadastro")
+def api_cadastro(dados: CadastroLogin):
+    usuario, erro = auth_mod.criar_usuario(
+        dados.nome, dados.email, dados.senha)
+    if erro:
+        return {"erro": erro}
+    return {"usuario": usuario, "token": auth_mod.gerar_token(usuario)}
+
+
+@app.post("/api/login")
+def api_login(dados: CadastroLogin):
+    usuario, erro = auth_mod.autenticar(dados.email, dados.senha)
+    if erro:
+        return {"erro": erro}
+    return {"usuario": usuario, "token": auth_mod.gerar_token(usuario)}
+
+
+@app.get("/api/eu")
+def api_eu(request: Request):
+    usuario = _usuario_do_token(request)
+    if not usuario:
+        return {"erro": "Voce nao esta logado.", "usuario": None}
+    return {"usuario": usuario}
+
+
+@app.get("/api/meu-historico")
+def api_meu_historico(request: Request):
+    usuario = _usuario_do_token(request)
+    if not usuario:
+        return {"erro": "Faca login para ver seu historico.",
+                "historico": []}
+    return {"usuario": usuario,
+            "historico": auth_mod.listar_historico(usuario["id"])}
+
+
+@app.get("/api/admin/resumo")
+def api_admin_resumo(request: Request):
+    _admin, erro = _exigir_admin(request)
+    if erro:
+        return {"erro": erro}
+    return {
+        "usuarios": len(auth_mod._carregar_usuarios()),
+        "provas_entregues": auth_mod.contar_provas(),
+        "redacoes_pendentes": len(auth_mod.listar_redacoes_pendentes()),
+        "redacoes": auth_mod.listar_redacoes_pendentes(),
+        "corretores": len(auth_mod.listar_corretores()),
+        "corretores_lista": auth_mod.listar_corretores(),
+    }
+
+
+@app.post("/api/admin/corretores")
+def api_admin_adicionar_corretor(request: Request,
+                                 dados: NovoCorretor):
+    _admin, erro = _exigir_admin(request)
+    if erro:
+        return {"erro": erro}
+    corretor, erro2 = auth_mod.adicionar_corretor(
+        dados.nome, dados.email, dados.especialidade)
+    if erro2:
+        return {"erro": erro2}
+    return {"corretor": corretor}
+
+
+@app.get("/api/admin/redacoes")
+def api_admin_redacoes(request: Request):
+    _admin, erro = _exigir_admin(request)
+    if erro:
+        return {"erro": erro}
+    return {"redacoes": auth_mod.listar_redacoes_pendentes()}
