@@ -6,7 +6,7 @@
 <div id="avisoRedacao" style="background:#fee2e2;padding:12px;border-radius:8px;margin-top:10px;display:none">📝 Essa banca COBRA REDAÇÃO, então já vou gerar uma proposta de redação junto!</div>
 
 <label>Matéria</label><select id="materia"><option>Português</option><option>Raciocínio Lógico</option><option>Informática</option><option>Direito Constitucional</option><option>Direito Administrativo</option></select>
-<label>Quantidade</label><input type="number" id="quantidade" value="20">
+<label>Quantidade</label><input type="number" id="quantidade" value="20" min="1" max="60">
 <label>Cargo / Tema</label><input id="tema" placeholder="Ex: Professor, INSS">
 <button class="btn" id="btnGerar" onclick="gerar()">⚖️ GERAR PROVA DA BANCA</button>
 <div id="resultado"></div>
@@ -25,9 +25,17 @@ async function gerar(){
   try{
     const nivel = cobraRedacao ? `Concurso ${banca} COM REDAÇÃO` : `Concurso ${banca}`;
     const url=`/gerar_prova?materia=${encodeURIComponent(materia)}&nivel=${encodeURIComponent(nivel)}&tema=${encodeURIComponent(tema)}&quantidade=${quantidade}`;
-    const r=await fetch(url);const d=await r.json();res.innerText=d.prova;
+    const r=await fetch(url);const d=await r.json();res.innerText=d.erro?('Erro: '+d.erro):d.prova;
   }catch(e){res.innerText='Erro:'+e.message}
   btn.disabled=false;btn.innerText='⚖️ GERAR PROVA DA BANCA';
 }
 verificaBanca();
-</script></body></html>
+</script>
+<footer style="background:#0f172a;color:#e2e8f0;text-align:center;padding:24px 16px;border-radius:16px;margin-top:24px">
+<div style="font-weight:900;color:#fff">BANCO DE PROVAS BRASIL</div>
+<div style="font-size:13px;color:#94a3b8;margin:6px 0">Desenvolvido em Joao Pessoa - PB</div>
+<div style="font-size:14px"><a href="mailto:contato@bancodeprovasbrasil.com.br" style="color:#facc15;text-decoration:none;font-weight:bold">contato@bancodeprovasbrasil.com.br</a></div>
+<div style="font-size:12px;color:#64748b;margin-top:10px">&copy; 2026 Banco de Provas Brasil - Todos os direitos reservados.</div>
+</footer>
+
+</body></html>

@@ -10,6 +10,11 @@ def gerar_prova(materia, tema, nivel="médio", tipo="Prova Normal (texto grande)
     prompt_sistema = """
     Você é um professor especialista brasileiro, mestre em elaboração de provas.
     REGRA: PORTUGUÊS DO BRASIL com ACENTUAÇÃO PERFEITA, sempre.
+    REGRAS DE GABARITO: 5 alternativas A-E por questão, gabarito variado e
+    equilibrado entre A, B, C, D e E, no máximo 2 respostas seguidas com a
+    mesma letra, nunca 3 seguidas iguais.
+    REGRA DE TEMA: todas as questões são SOMENTE da matéria e do tema
+    pedidos. Não inclua questão de outra matéria nem de outro tema.
     """
 
     prompt_usuario = f"""
@@ -26,6 +31,8 @@ def gerar_prova(materia, tema, nivel="médio", tipo="Prova Normal (texto grande)
     GABARITO: [letra]
     No final, GABARITO GERAL: 1-C, 2-A...
     REGRAS: SEMPRE 5 alternativas A-E, ACENTUAÇÃO PERFEITA.
+    Todas as questões são SOMENTE de {materia} e SOMENTE do tema {tema}.
+    Gabarito variado: no máximo 2 respostas seguidas com a mesma letra.
     """
 
     print(f"Testando IA - {tipo}...")
@@ -40,10 +47,17 @@ def gerar_prova(materia, tema, nivel="médio", tipo="Prova Normal (texto grande)
     )
 
     conteudo = response.choices[0].message.content
-    
+
     # PEGA GABARITO MESMO COM ** - CORRIGIDO
     gabaritos_encontrados = re.findall(r'\*?\*?GABARITO:?\*?\*?\s*([A-E])', conteudo, re.IGNORECASE)
-    
+
+    # Aviso (não corrige sozinho aqui): 3+ respostas seguidas iguais.
+    for i in range(2, len(gabaritos_encontrados)):
+        a, b, c = gabaritos_encontrados[i-2:i+1]
+        if a.upper() == b.upper() == c.upper():
+            print(f"AVISO: gabarito com 3 seguidas iguais na questão {i+1} ({a}). Revise antes de usar.")
+            break
+
     prova_texto = conteudo
     if "GABARITO GERAL" in conteudo.upper():
         partes = re.split(r'GABARITO GERAL', conteudo, flags=re.IGNORECASE)

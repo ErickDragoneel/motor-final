@@ -4,7 +4,7 @@
 </head><body><div class="container"><div class="header"><h2>📚 BASE CURRICULAR - SÓ ENSINO MÉDIO</h2><a href="/" style="color:#facc15">← Voltar</a><p style="margin-top:8px;opacity:.8">Acesso professor - Base Comum + Itinerários</p></div><div class="card">
 <label>Etapa da Base</label><select id="etapa"><option>Formação Geral Básica - FGB</option><option>Itinerário Formativo - IF</option><option>Aprofundamento - Linguagens</option><option>Aprofundamento - Matemática</option><option>Aprofundamento - Ciências Humanas</option><option>Aprofundamento - Ciências da Natureza</option></select>
 <label>Área / Matéria Específica</label><select id="materia"><option>Português - Base Comum</option><option>Matemática - Base Comum</option><option>História - Base Comum</option><option>Geografia - Base Comum</option><option>Física - Base Comum</option><option>Química - Base Comum</option><option>Biologia - Base Comum</option><option>Projeto de Vida</option><option>Eletiva - Redação e Leitura</option><option>Eletiva - Educação Financeira</option></select>
-<label>Quantidade</label><input type="number" id="quantidade" value="5">
+<label>Quantidade</label><input type="number" id="quantidade" value="5" min="1" max="60">
 <label>Habilidade BNCC / Código (opcional)</label><input id="tema" placeholder="Ex: EM13LGG102, EM13MAT101...">
 <button class="btn" id="btnGerar" onclick="gerar()">📚 GERAR ATIVIDADE DA BASE</button>
 <div id="resultado"></div>
@@ -16,8 +16,16 @@ async function gerar(){
   btn.disabled=true;btn.innerText='⏳ GERANDO BASE...';res.innerText='Gerando atividade da base curricular...';
   try{
     const url=`/gerar_prova?materia=${encodeURIComponent(materia)}&nivel=${encodeURIComponent('Base Curricular '+etapa)}&tema=${encodeURIComponent(tema)}&quantidade=${quantidade}`;
-    const r=await fetch(url);const d=await r.json();res.innerText=d.prova;
+    const r=await fetch(url);const d=await r.json();res.innerText=d.erro?('Erro: '+d.erro):d.prova;
   }catch(e){res.innerText='Erro:'+e.message}
   btn.disabled=false;btn.innerText='📚 GERAR ATIVIDADE DA BASE';
 }
-</script></body></html>
+</script>
+<footer style="background:#0f172a;color:#e2e8f0;text-align:center;padding:24px 16px;border-radius:16px;margin-top:24px">
+<div style="font-weight:900;color:#fff">BANCO DE PROVAS BRASIL</div>
+<div style="font-size:13px;color:#94a3b8;margin:6px 0">Desenvolvido em Joao Pessoa - PB</div>
+<div style="font-size:14px"><a href="mailto:contato@bancodeprovasbrasil.com.br" style="color:#facc15;text-decoration:none;font-weight:bold">contato@bancodeprovasbrasil.com.br</a></div>
+<div style="font-size:12px;color:#64748b;margin-top:10px">&copy; 2026 Banco de Provas Brasil - Todos os direitos reservados.</div>
+</footer>
+
+</body></html>

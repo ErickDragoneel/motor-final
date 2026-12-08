@@ -5,7 +5,7 @@
 <label>Matéria</label><select id="materia" onchange="verificaENEM()"><option>Português</option><option>Matemática</option><option>História</option><option>Geografia</option><option>Física</option><option>Química</option><option>Biologia</option><option>Inglês</option><option>Redação</option><option style="background:#facc15;font-weight:900">🔥 ENEM - Prova Completa (Linguagens + Redação)</option><option>ENEM - Linguagens</option><option>ENEM - Matemática</option><option>ENEM - Humanas</option><option>ENEM - Natureza</option></select>
 
 <div id="areaTurma"><label>Sua Turma</label><select id="nivel"><option>Fundamental II</option><option selected>Ensino Médio</option><option>EJA</option></select></div>
-<div id="areaQtd"><label>Quantidade</label><input type="number" id="quantidade" value="10"></div>
+<div id="areaQtd"><label>Quantidade</label><input type="number" id="quantidade" value="10" min="1" max="60"></div>
 <div id="areaTema"><label>Tema (opcional)</label><input id="tema" placeholder="Ex: Geometria"></div>
 
 <div id="avisoENEM" style="display:none;background:#fef3c7;padding:15px;border-radius:10px;margin-top:15px;border:1px solid #facc15">⚠️ <b>MODO ENEM ATIVADO:</b> Vai gerar 10 questões nível ENEM + Texto base grande + Redação completa padrão ENEM. Não precisa escolher turma/quantidade.</div>
@@ -34,9 +34,17 @@ async function gerar(){
   btn.disabled=true;btn.innerText='⏳ GERANDO...';res.innerText='Gerando...';
   try{
     const url=`/gerar_prova?materia=${encodeURIComponent(materia)}&nivel=${encodeURIComponent(isENEM?'ENEM Completo com Redação':nivel)}&tema=${encodeURIComponent(tema)}&quantidade=${quantidade}`;
-    const r=await fetch(url);const d=await r.json();res.innerText=d.prova;document.getElementById('btnBaixar').style.display='block';
+    const r=await fetch(url);const d=await r.json();res.innerText=d.erro?('Erro: '+d.erro):d.prova;document.getElementById('btnBaixar').style.display=d.erro?'none':'block';
   }catch(e){res.innerText='Erro:'+e.message}
   btn.disabled=false;btn.innerText='🧠 GERAR SIMULADO';
 }
 verificaENEM();
-</script></body></html>
+</script>
+<footer style="background:#0f172a;color:#e2e8f0;text-align:center;padding:24px 16px;border-radius:16px;margin-top:24px">
+<div style="font-weight:900;color:#fff">BANCO DE PROVAS BRASIL</div>
+<div style="font-size:13px;color:#94a3b8;margin:6px 0">Desenvolvido em Joao Pessoa - PB</div>
+<div style="font-size:14px"><a href="mailto:contato@bancodeprovasbrasil.com.br" style="color:#facc15;text-decoration:none;font-weight:bold">contato@bancodeprovasbrasil.com.br</a></div>
+<div style="font-size:12px;color:#64748b;margin-top:10px">&copy; 2026 Banco de Provas Brasil - Todos os direitos reservados.</div>
+</footer>
+
+</body></html>

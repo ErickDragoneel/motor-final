@@ -100,8 +100,8 @@ option{padding:6px}
 
 <div>
 <label>🔢 Quantidade de Questões</label>
-<input type="number" id="quantidade" value="5" min="1" max="20">
-<p class="info">Professor: máximo 20 questões. Aluno e Concurso até 60.</p>
+<input type="number" id="quantidade" value="5" min="1" max="60">
+<p class="info">Professor, Aluno e Concurso: até 60 questões.</p>
 </div>
 </div>
 
@@ -121,7 +121,7 @@ option{padding:6px}
 Como usar:
 1. Escolha a matéria (16 opções)
 2. Escolha a turma certinha (ex: 6º Ano Fundamental II)
-3. Escolha quantidade (recomendado 5 a 10)
+3. Escolha quantidade (recomendado 5 a 10; até 60 para simulado)
 4. Digite o tema (ex: Verbos, Guerra Fria)
 5. Marque se é adaptada
 6. Clique em GERAR
@@ -169,5 +169,13 @@ async function gerar(){
   btn.innerText = '📝 GERAR PROVA AGORA - PADRÃO BNCC';
 }
 </script>
+
+<footer style="background:#0f172a;color:#e2e8f0;text-align:center;padding:24px 16px;border-radius:16px;margin-top:24px">
+<div style="font-weight:900;color:#fff">BANCO DE PROVAS BRASIL</div>
+<div style="font-size:13px;color:#94a3b8;margin:6px 0">Desenvolvido em Joao Pessoa - PB</div>
+<div style="font-size:14px"><a href="mailto:contato@bancodeprovasbrasil.com.br" style="color:#facc15;text-decoration:none;font-weight:bold">contato@bancodeprovasbrasil.com.br</a></div>
+<div style="font-size:12px;color:#64748b;margin-top:10px">&copy; 2026 Banco de Provas Brasil - Todos os direitos reservados.</div>
+</footer>
+
 </body>
 </html>
