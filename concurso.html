@@ -1,41 +1,119 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Concurso por Banca</title>
-<style>*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Arial,sans-serif}body{background:#fff7ed;padding:20px}.container{max-width:900px;margin:0 auto}.header{background:#7c2d12;color:white;padding:20px;border-radius:12px;text-align:center}.card{background:white;padding:30px;border-radius:16px;margin-top:20px}label{font-weight:800;display:block;margin:15px 0 6px}select,input{width:100%;padding:12px;border:2px solid #e2e8f0;border-radius:8px}.btn{width:100%;padding:16px;background:#ea580c;color:white;border:none;border-radius:10px;margin-top:20px;font-weight:800;cursor:pointer}#resultado{white-space:pre-wrap;background:#f8fafc;padding:20px;border-radius:10px;margin-top:20px}</style>
-</head><body><div class="container"><div class="header"><h2>🏛️ CONCURSO POR BANCA - REDAÇÃO AUTOMÁTICA</h2><a href="/" style="color:#facc15">← Voltar</a></div><div class="card">
+<html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Concurso por Banca - Responda no site - Banco de Provas Brasil</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Arial,sans-serif}
+body{background:#fff7ed;padding:20px;color:#0f172a}
+.container{max-width:900px;margin:0 auto}
+.header{background:#7c2d12;color:white;padding:20px;border-radius:12px;text-align:center}
+.card{background:white;padding:30px;border-radius:16px;margin-top:20px}
+label{font-weight:800;display:block;margin:15px 0 6px}
+select,input{width:100%;padding:12px;border:2px solid #e2e8f0;border-radius:8px}
+.btn{width:100%;padding:16px;background:#ea580c;color:white;border:none;border-radius:10px;margin-top:20px;font-weight:800;cursor:pointer}
+.btn:disabled{background:#94a3b8;cursor:not-allowed}
+.btn-verde{background:#16a34a}
+.questao{background:#f8fafc;border:2px solid #e2e8f0;border-radius:14px;padding:20px;margin-top:18px}
+.questao h3{font-size:16px;margin-bottom:8px}
+.questao .texto-base{font-size:14px;line-height:1.6;color:#334155;margin:10px 0;white-space:pre-wrap}
+.questao .visual{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:12px;font-size:13px;line-height:1.6;margin:10px 0;white-space:pre-wrap}
+.questao .pergunta{font-weight:700;margin:10px 0}
+.opcao{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:2px solid #e2e8f0;border-radius:10px;margin-top:8px;cursor:pointer;background:#fff}
+.opcao:hover{border-color:#ea580c}
+.opcao input{width:20px;height:20px;margin-top:2px;accent-color:#ea580c}
+.opcao.certa{border-color:#16a34a;background:#f0fdf4}
+.opcao.errada{border-color:#dc2626;background:#fef2f2}
+.resultado-box{background:#f0fdf4;border:2px solid #16a34a;border-radius:14px;padding:24px;margin-top:24px;text-align:center}
+.resultado-box .nota{font-size:44px;font-weight:900;color:#16a34a}
+.redacao{background:#fffbeb;border:2px solid #fde68a;border-radius:14px;padding:20px;margin-top:24px;white-space:pre-wrap;line-height:1.7;font-size:14px}
+footer{background:#0f172a;color:#e2e8f0;text-align:center;padding:24px 16px;border-radius:16px;margin-top:24px}
+footer a{color:#facc15;text-decoration:none;font-weight:bold}
+</style>
+</head><body><div class="container"><div class="header"><h2>🏛️ CONCURSO POR BANCA - RESPONDA NO SITE</h2><a href="/" style="color:#facc15">← Voltar</a><p style="margin-top:8px;opacity:.85;font-size:14px">Você responde aqui mesmo. O gabarito só aparece depois que você entregar a prova.</p></div><div class="card">
 <label>Banca Organizadora</label><select id="banca" onchange="verificaBanca()"><option>CESPE / Cebraspe - Cobra Redação e Certo/Errado</option><option>FGV - Cobra Redação</option><option>FCC - Cobra Redação</option><option>VUNESP - Cobra Redação</option><option>IBFC</option><option>AOCP - Cobra Redação</option><option>Quadrix</option><option>Cesgranrio - Cobra Redação</option><option>IDECAN</option></select>
 <div id="avisoRedacao" style="background:#fee2e2;padding:12px;border-radius:8px;margin-top:10px;display:none">📝 Essa banca COBRA REDAÇÃO, então já vou gerar uma proposta de redação junto!</div>
-
 <label>Matéria</label><select id="materia"><option>Português</option><option>Raciocínio Lógico</option><option>Informática</option><option>Direito Constitucional</option><option>Direito Administrativo</option></select>
 <label>Quantidade</label><input type="number" id="quantidade" value="20" min="1" max="60">
 <label>Cargo / Tema</label><input id="tema" placeholder="Ex: Professor, INSS">
-<button class="btn" id="btnGerar" onclick="gerar()">⚖️ GERAR PROVA DA BANCA</button>
-<div id="resultado"></div>
+<button class="btn" id="btnGerar" onclick="gerar()">⚖️ GERAR PROVA DA BANCA PARA RESPONDER</button>
+<div id="areaProva"></div>
+<div id="areaResultado"></div>
 </div></div>
 <script>
+let provaAtual = null;
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function verificaBanca(){
   const b=document.getElementById('banca').value;
-  const cobra = b.includes('Redação');
-  document.getElementById('avisoRedacao').style.display=cobra?'block':'none';
+  document.getElementById('avisoRedacao').style.display = b.includes('Redação') ? 'block' : 'none';
+}
+function renderProva(d){
+  provaAtual = d;
+  document.getElementById('areaResultado').innerHTML = '';
+  let html = '<h2 style="margin-top:24px">' + esc(d.titulo) + '</h2><p style="color:#64748b;margin-top:6px">' + d.total_questoes + ' questões — marque uma alternativa em cada questão e clique em Entregar prova no final.</p>';
+  d.questoes.forEach(function(q){
+    html += '<div class="questao" id="q-' + q.numero + '"><h3>Questão ' + q.numero + '</h3>';
+    if (q.contexto_visual) html += '<div class="visual">📊 <b>Figura / Tabela / Gráfico:</b><br>' + esc(q.contexto_visual) + '</div>';
+    if (q.texto_base) html += '<div class="texto-base">' + esc(q.texto_base) + '</div>';
+    html += '<div class="pergunta">' + esc(q.pergunta) + '</div>';
+    ['A','B','C','D','E'].forEach(function(letra){
+      if (!q.alternativas || !q.alternativas[letra]) return;
+      html += '<label class="opcao"><input type="radio" name="resp-' + q.numero + '" value="' + letra + '"><span><b>' + letra + ')</b> ' + esc(q.alternativas[letra]) + '</span></label>';
+    });
+    html += '</div>';
+  });
+  if (d.com_redacao && d.redacao) {
+    html += '<div class="redacao"><b>📝 REDAÇÃO — PROPOSTA</b><br><br>' + esc(d.redacao) + '<br><br><i>Escreva sua redação em folha separada. A correção por foto chega no lançamento de fevereiro/2027.</i></div>';
+  }
+  html += '<button class="btn btn-verde" id="btnEntregar" onclick="entregar()">✅ ENTREGAR PROVA</button>';
+  document.getElementById('areaProva').innerHTML = html;
 }
 async function gerar(){
-  const btn=document.getElementById('btnGerar'),res=document.getElementById('resultado');
+  const btn=document.getElementById('btnGerar');
   const banca=document.getElementById('banca').value,materia=document.getElementById('materia').value,tema=document.getElementById('tema').value,quantidade=document.getElementById('quantidade').value;
-  const cobraRedacao=banca.includes('Redação');
-  btn.disabled=true;btn.innerText='⏳ GERANDO NO ESTILO '+banca.split(' ')[0]+'...';res.innerText='Gerando...';
+  btn.disabled=true;btn.innerText='⏳ GERANDO NO ESTILO '+banca.split(' ')[0]+'...';
+  document.getElementById('areaProva').innerHTML='Gerando...';
   try{
-    const nivel = cobraRedacao ? `Concurso ${banca} COM REDAÇÃO` : `Concurso ${banca}`;
-    const url=`/gerar_prova?materia=${encodeURIComponent(materia)}&nivel=${encodeURIComponent(nivel)}&tema=${encodeURIComponent(tema)}&quantidade=${quantidade}`;
-    const r=await fetch(url);const d=await r.json();res.innerText=d.erro?('Erro: '+d.erro):d.prova;
-  }catch(e){res.innerText='Erro:'+e.message}
-  btn.disabled=false;btn.innerText='⚖️ GERAR PROVA DA BANCA';
+    const url='/gerar_concurso_interativo?materia='+encodeURIComponent(materia)+'&banca='+encodeURIComponent(banca)+'&tema='+encodeURIComponent(tema)+'&quantidade='+quantidade;
+    const r=await fetch(url);const d=await r.json();
+    if(d.questoes) renderProva(d);
+    else document.getElementById('areaProva').innerHTML='❌ Erro: '+esc(d.erro||'Não conseguiu gerar.');
+  }catch(e){document.getElementById('areaProva').innerHTML='❌ Erro:'+esc(e.message)}
+  btn.disabled=false;btn.innerText='⚖️ GERAR PROVA DA BANCA PARA RESPONDER';
+}
+async function entregar(){
+  if (!provaAtual) return;
+  const respostas = {};
+  provaAtual.questoes.forEach(function(q){
+    const sel = document.querySelector('input[name="resp-' + q.numero + '"]:checked');
+    if (sel) respostas[String(q.numero)] = sel.value;
+  });
+  const btn = document.getElementById('btnEntregar');
+  btn.disabled = true; btn.innerText = '⏳ CORRIGINDO...';
+  try {
+    const r = await fetch('/entregar_prova', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({prova_id: provaAtual.prova_id, respostas: respostas})});
+    const d = await r.json();
+    if (d.erro) { alert(d.erro); btn.disabled = false; btn.innerText = '✅ ENTREGAR PROVA'; return; }
+    const mapa = {}; d.detalhes.forEach(function(x){ mapa[x.numero] = x; });
+    provaAtual.questoes.forEach(function(q){
+      const det = mapa[q.numero]; if (!det) return;
+      document.getElementById('q-' + q.numero).querySelectorAll('.opcao').forEach(function(op){
+        const letra = op.querySelector('input').value;
+        if (letra === det.resposta_correta) op.classList.add('certa');
+        else if (letra === det.sua_resposta) op.classList.add('errada');
+        op.querySelector('input').disabled = true;
+      });
+    });
+    btn.style.display = 'none';
+    document.getElementById('areaResultado').innerHTML =
+      '<div class="resultado-box"><h2>🎉 Resultado</h2><div class="nota">' + d.nota + '</div><p>Nota de 0 a 1000</p>' +
+      '<p style="margin-top:10px;font-size:18px"><b>' + d.acertos + ' acertos</b> de ' + d.total + ' questões — ' + d.erros + ' erros</p>' +
+      '<p style="color:#64748b;margin-top:6px">Você respondeu ' + d.respondidas + ' de ' + d.total + ' questões. As certas ficaram verdes e as erradas, vermelhas.</p></div>';
+  } catch(e) { alert('Erro ao entregar: ' + e.message); btn.disabled = false; btn.innerText = '✅ ENTREGAR PROVA'; }
 }
 verificaBanca();
 </script>
-<footer style="background:#0f172a;color:#e2e8f0;text-align:center;padding:24px 16px;border-radius:16px;margin-top:24px">
+<footer>
 <div style="font-weight:900;color:#fff">BANCO DE PROVAS BRASIL</div>
 <div style="font-size:13px;color:#94a3b8;margin:6px 0">Desenvolvido em Joao Pessoa - PB</div>
-<div style="font-size:14px"><a href="mailto:contato@bancodeprovasbrasil.com.br" style="color:#facc15;text-decoration:none;font-weight:bold">contato@bancodeprovasbrasil.com.br</a></div>
+<div style="font-size:14px"><a href="mailto:contato@bancodeprovasbrasil.com.br">contato@bancodeprovasbrasil.com.br</a></div>
 <div style="font-size:12px;color:#64748b;margin-top:10px">&copy; 2026 Banco de Provas Brasil - Todos os direitos reservados.</div>
 </footer>
-
 </body></html>

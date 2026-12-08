@@ -1,50 +1,194 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Aluno - ENEM Inteligente</title>
-<style>*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Arial,sans-serif}body{background:#eef2ff;padding:20px}.container{max-width:900px;margin:0 auto}.header{background:#1e1b4b;color:white;padding:20px;border-radius:12px;text-align:center}.card{background:white;padding:30px;border-radius:16px;margin-top:20px}label{font-weight:800;display:block;margin:15px 0 6px}select,input{width:100%;padding:12px;border:2px solid #e2e8f0;border-radius:8px}.btn{width:100%;padding:16px;background:#4f46e5;color:white;border:none;border-radius:10px;margin-top:20px;font-weight:800;cursor:pointer}#resultado{white-space:pre-wrap;background:#f8fafc;padding:20px;border-radius:10px;margin-top:20px}</style>
-</head><body><div class="container"><div class="header"><h2>🎓 ALUNO - MODO INTELIGENTE</h2><a href="/" style="color:#facc15">← Voltar</a></div><div class="card">
-<label>Matéria</label><select id="materia" onchange="verificaENEM()"><option>Português</option><option>Matemática</option><option>História</option><option>Geografia</option><option>Física</option><option>Química</option><option>Biologia</option><option>Inglês</option><option>Redação</option><option style="background:#facc15;font-weight:900">🔥 ENEM - Prova Completa (Linguagens + Redação)</option><option>ENEM - Linguagens</option><option>ENEM - Matemática</option><option>ENEM - Humanas</option><option>ENEM - Natureza</option></select>
+<html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Aluno - Responda no site - Banco de Provas Brasil</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Arial,sans-serif}
+body{background:#eef2ff;padding:20px;color:#0f172a}
+.container{max-width:900px;margin:0 auto}
+.header{background:#1e1b4b;color:white;padding:20px;border-radius:12px;text-align:center}
+.card{background:white;padding:30px;border-radius:16px;margin-top:20px}
+label{font-weight:800;display:block;margin:15px 0 6px}
+select,input{width:100%;padding:12px;border:2px solid #e2e8f0;border-radius:8px}
+.btn{width:100%;padding:16px;background:#4f46e5;color:white;border:none;border-radius:10px;margin-top:20px;font-weight:800;cursor:pointer}
+.btn:disabled{background:#94a3b8;cursor:not-allowed}
+.btn-verde{background:#16a34a}
+#progresso{display:none;background:#eff6ff;padding:14px;border-radius:10px;margin-top:20px;border:1px solid #bfdbfe;font-size:14px;line-height:1.6}
+.questao{background:#f8fafc;border:2px solid #e2e8f0;border-radius:14px;padding:20px;margin-top:18px}
+.questao h3{font-size:16px;margin-bottom:8px}
+.questao .area{font-size:12px;font-weight:900;color:#4f46e5;text-transform:uppercase;letter-spacing:1px}
+.questao .texto-base{font-size:14px;line-height:1.6;color:#334155;margin:10px 0;white-space:pre-wrap}
+.questao .visual{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:12px;font-size:13px;line-height:1.6;margin:10px 0;white-space:pre-wrap}
+.questao .pergunta{font-weight:700;margin:10px 0}
+.opcao{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:2px solid #e2e8f0;border-radius:10px;margin-top:8px;cursor:pointer;background:#fff}
+.opcao:hover{border-color:#4f46e5}
+.opcao input{width:20px;height:20px;margin-top:2px;accent-color:#4f46e5}
+.opcao.certa{border-color:#16a34a;background:#f0fdf4}
+.opcao.errada{border-color:#dc2626;background:#fef2f2}
+.resultado-box{background:#f0fdf4;border:2px solid #16a34a;border-radius:14px;padding:24px;margin-top:24px;text-align:center}
+.resultado-box .nota{font-size:44px;font-weight:900;color:#16a34a}
+.redacao{background:#fffbeb;border:2px solid #fde68a;border-radius:14px;padding:20px;margin-top:24px;white-space:pre-wrap;line-height:1.7;font-size:14px}
+footer{background:#0f172a;color:#e2e8f0;text-align:center;padding:24px 16px;border-radius:16px;margin-top:24px}
+footer a{color:#facc15;text-decoration:none;font-weight:bold}
+</style>
+</head><body><div class="container"><div class="header"><h2>🎓 ALUNO - RESPONDA NO SITE</h2><a href="/" style="color:#facc15">← Voltar</a><p style="margin-top:8px;opacity:.85;font-size:14px">Você responde aqui mesmo. O gabarito só aparece depois que você entregar a prova.</p></div><div class="card">
+<label>O que você quer fazer?</label>
+<select id="modo" onchange="verificaModo()">
+<option value="simulado">Simulado por matéria</option>
+<option value="dia1" selected>🔥 ENEM Completo — 1º Dia (90 questões + Redação)</option>
+<option value="dia2">🔥 ENEM Completo — 2º Dia (90 questões)</option>
+<option value="completo">🔥 ENEM Completo — 2 Dias (180 questões + Redação)</option>
+</select>
 
-<div id="areaTurma"><label>Sua Turma</label><select id="nivel"><option>Fundamental II</option><option selected>Ensino Médio</option><option>EJA</option></select></div>
-<div id="areaQtd"><label>Quantidade</label><input type="number" id="quantidade" value="10" min="1" max="60"></div>
-<div id="areaTema"><label>Tema (opcional)</label><input id="tema" placeholder="Ex: Geometria"></div>
+<div id="areaSimulado" style="display:none">
+<label>Matéria</label><select id="materia"><option>Português</option><option>Matemática</option><option>História</option><option>Geografia</option><option>Física</option><option>Química</option><option>Biologia</option><option>Inglês</option><option>Redação</option></select>
+<label>Sua Turma</label><select id="nivel"><option>Fundamental II</option><option selected>Ensino Médio</option><option>EJA</option></select>
+<label>Quantidade</label><input type="number" id="quantidade" value="10" min="1" max="60">
+<label>Tema (opcional)</label><input id="tema" placeholder="Ex: Geometria">
+</div>
 
-<div id="avisoENEM" style="display:none;background:#fef3c7;padding:15px;border-radius:10px;margin-top:15px;border:1px solid #facc15">⚠️ <b>MODO ENEM ATIVADO:</b> Vai gerar 10 questões nível ENEM + Texto base grande + Redação completa padrão ENEM. Não precisa escolher turma/quantidade.</div>
+<div id="avisoENEM" style="background:#fef3c7;padding:15px;border-radius:10px;margin-top:15px;border:1px solid #facc15"></div>
 
-<button class="btn" id="btnGerar" onclick="gerar()">🧠 GERAR SIMULADO</button>
-<div id="resultado"></div>
-<button class="btn" style="background:#16a34a;display:none" id="btnBaixar" onclick="location.href='/download_prova'">⬇️ BAIXAR</button>
+<button class="btn" id="btnGerar" onclick="gerar()">🧠 GERAR PROVA PARA RESPONDER</button>
+<div id="progresso"></div>
+<div id="areaProva"></div>
+<div id="areaResultado"></div>
 </div></div>
+
 <script>
-function verificaENEM(){
-  const mat = document.getElementById('materia').value;
-  const isENEM = mat.includes('ENEM');
-  document.getElementById('areaTurma').style.display = isENEM ? 'none' : 'block';
-  document.getElementById('areaQtd').style.display = isENEM ? 'none' : 'block';
-  document.getElementById('areaTema').style.display = isENEM ? 'none' : 'block';
-  document.getElementById('avisoENEM').style.display = isENEM ? 'block' : 'none';
+const ENEM_INFO = {
+  dia1: 'Vai gerar <b>90 questões</b> — 45 de Linguagens e Códigos + 45 de Ciências Humanas — <b>+ proposta de Redação</b> com um tema atual e importante para a sociedade (cada prova tem um tema diferente).<br><br>⏳ <b>Leva vários minutos</b> (são 9 lotes de 10 questões) e <b>gasta mais créditos da OpenAI</b>. Não feche a página: o progresso aparece abaixo, área por área.',
+  dia2: 'Vai gerar <b>90 questões</b> — 45 de Matemática + 45 de Ciências da Natureza.<br><br>⏳ <b>Leva vários minutos</b> (são 9 lotes de 10 questões) e <b>gasta mais créditos da OpenAI</b>. Não feche a página: o progresso aparece abaixo, área por área.',
+  completo: 'Vai gerar <b>180 questões</b> — o ENEM inteiro: 1º dia (45 Linguagens + 45 Humanas + Redação) e 2º dia (45 Matemática + 45 Natureza).<br><br>⏳ <b>Leva muitos minutos</b> (são 18 lotes de 10 questões) e <b>gasta bastante crédito da OpenAI</b>. Se preferir, faça um dia de cada vez. Não feche a página: o progresso aparece abaixo.'
+};
+let provaAtual = null; // {prova_id, questoes} — sem gabarito
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function verificaModo(){
+  const modo = document.getElementById('modo').value;
+  const isENEM = modo !== 'simulado';
+  document.getElementById('areaSimulado').style.display = isENEM ? 'none' : 'block';
+  document.getElementById('avisoENEM').innerHTML = isENEM ? ('⚠️ <b>ENEM COMPLETO:</b><br>' + ENEM_INFO[modo]) : 'Simulado por matéria: você escolhe a matéria, a turma e a quantidade (até 60 questões).';
+}
+function mostrarProgresso(msg){
+  const p = document.getElementById('progresso');
+  p.style.display = 'block'; p.innerHTML = '⏳ <b>' + msg + '</b>';
+}
+function esconderProgresso(){ document.getElementById('progresso').style.display = 'none'; }
+function renderProva(d){
+  provaAtual = d;
+  document.getElementById('areaResultado').innerHTML = '';
+  let html = '<h2 style="margin-top:24px">' + esc(d.titulo) + '</h2><p style="color:#64748b;margin-top:6px">' + d.total_questoes + ' questões — marque uma alternativa em cada questão e clique em Entregar prova no final.</p>';
+  d.questoes.forEach(function(q){
+    html += '<div class="questao" id="q-' + q.numero + '">';
+    if (q.area) html += '<div class="area">' + esc(q.area) + '</div>';
+    html += '<h3>Questão ' + q.numero + '</h3>';
+    if (q.contexto_visual) html += '<div class="visual">📊 <b>Figura / Tabela / Gráfico:</b><br>' + esc(q.contexto_visual) + '</div>';
+    if (q.texto_base) html += '<div class="texto-base">' + esc(q.texto_base) + '</div>';
+    html += '<div class="pergunta">' + esc(q.pergunta) + '</div>';
+    ['A','B','C','D','E'].forEach(function(letra){
+      if (!q.alternativas || !q.alternativas[letra]) return;
+      html += '<label class="opcao"><input type="radio" name="resp-' + q.numero + '" value="' + letra + '"><span><b>' + letra + ')</b> ' + esc(q.alternativas[letra]) + '</span></label>';
+    });
+    html += '</div>';
+  });
+  if (d.com_redacao && d.redacao) {
+    html += '<div class="redacao"><b>📝 REDAÇÃO — PROPOSTA</b><br><br>' + esc(d.redacao) + '<br><br><i>Escreva sua redação em folha separada. A correção por foto, com nota ENEM de 0 a 1000, chega no lançamento de fevereiro/2027.</i></div>';
+  }
+  html += '<button class="btn btn-verde" id="btnEntregar" onclick="entregar()">✅ ENTREGAR PROVA</button>';
+  document.getElementById('areaProva').innerHTML = html;
+  window.scrollTo({top: document.getElementById('areaProva').offsetTop, behavior: 'smooth'});
+}
+async function gerarENEM(modo){
+  const btn = document.getElementById('btnGerar');
+  btn.disabled = true; btn.innerText = '⏳ GERANDO ENEM... NÃO FECHE A PÁGINA';
+  document.getElementById('areaProva').innerHTML = '';
+  mostrarProgresso('Começando... 1º lote a caminho.');
+  try {
+    const r = await fetch('/gerar_enem_interativo_stream?modo=' + encodeURIComponent(modo));
+    if (!r.ok || !r.body) throw new Error('stream indisponível');
+    const reader = r.body.getReader(); const decoder = new TextDecoder(); let buf = '';
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, {stream: true});
+      let idx;
+      while ((idx = buf.indexOf('\n\n')) >= 0) {
+        const chunk = buf.slice(0, idx); buf = buf.slice(idx + 2);
+        const line = chunk.split('\n').find(l => l.startsWith('data:'));
+        if (!line) continue;
+        let d; try { d = JSON.parse(line.slice(5).trim()); } catch(e) { continue; }
+        if (d.tipo === 'progresso') {
+          const total = d.total_geral || 0; const feitas = d.feitas_geral || 0;
+          mostrarProgresso((d.mensagem || 'Gerando...') + (total ? ('<br>Progresso geral: ' + feitas + '/' + total + ' questões') : ''));
+        } else if (d.tipo === 'concluido') { esconderProgresso(); renderProva(d); }
+        else if (d.tipo === 'erro') { esconderProgresso(); document.getElementById('areaProva').innerHTML = '❌ Erro: ' + esc(d.erro || 'Não conseguiu gerar.'); }
+      }
+    }
+  } catch(e) {
+    mostrarProgresso('Progresso indisponível, gerando no modo normal... aguarde.');
+    try {
+      const r2 = await fetch('/gerar_enem_interativo?modo=' + encodeURIComponent(modo));
+      const d2 = await r2.json(); esconderProgresso();
+      if (d2.questoes) renderProva(d2);
+      else document.getElementById('areaProva').innerHTML = '❌ Erro: ' + esc(d2.erro || 'Não conseguiu gerar.');
+    } catch(e2) { esconderProgresso(); document.getElementById('areaProva').innerHTML = '❌ Erro de conexão: ' + esc(e2.message); }
+  }
+  btn.disabled = false; btn.innerText = '🧠 GERAR PROVA PARA RESPONDER';
 }
 async function gerar(){
-  const btn=document.getElementById('btnGerar'),res=document.getElementById('resultado');
-  const materia=document.getElementById('materia').value;
-  const nivel=document.getElementById('nivel').value;
-  const tema=document.getElementById('tema').value;
-  let quantidade=document.getElementById('quantidade').value;
-  const isENEM=materia.includes('ENEM');
-  if(isENEM) quantidade=10;
-  btn.disabled=true;btn.innerText='⏳ GERANDO...';res.innerText='Gerando...';
-  try{
-    const url=`/gerar_prova?materia=${encodeURIComponent(materia)}&nivel=${encodeURIComponent(isENEM?'ENEM Completo com Redação':nivel)}&tema=${encodeURIComponent(tema)}&quantidade=${quantidade}`;
-    const r=await fetch(url);const d=await r.json();res.innerText=d.erro?('Erro: '+d.erro):d.prova;document.getElementById('btnBaixar').style.display=d.erro?'none':'block';
-  }catch(e){res.innerText='Erro:'+e.message}
-  btn.disabled=false;btn.innerText='🧠 GERAR SIMULADO';
+  const modo = document.getElementById('modo').value;
+  if (modo !== 'simulado') { gerarENEM(modo); return; }
+  const btn = document.getElementById('btnGerar');
+  const materia = document.getElementById('materia').value;
+  const nivel = document.getElementById('nivel').value;
+  const tema = document.getElementById('tema').value;
+  const quantidade = document.getElementById('quantidade').value;
+  btn.disabled = true; btn.innerText = '⏳ GERANDO...';
+  document.getElementById('areaProva').innerHTML = 'Gerando...';
+  try {
+    const url = '/gerar_prova_interativa?materia=' + encodeURIComponent(materia) + '&nivel=' + encodeURIComponent(nivel) + '&tema=' + encodeURIComponent(tema) + '&quantidade=' + quantidade;
+    const r = await fetch(url); const d = await r.json();
+    if (d.questoes) renderProva(d);
+    else document.getElementById('areaProva').innerHTML = '❌ Erro: ' + esc(d.erro || 'Não conseguiu gerar.');
+  } catch(e) { document.getElementById('areaProva').innerHTML = '❌ Erro: ' + esc(e.message); }
+  btn.disabled = false; btn.innerText = '🧠 GERAR PROVA PARA RESPONDER';
 }
-verificaENEM();
+async function entregar(){
+  if (!provaAtual) return;
+  const respostas = {};
+  provaAtual.questoes.forEach(function(q){
+    const sel = document.querySelector('input[name="resp-' + q.numero + '"]:checked');
+    if (sel) respostas[String(q.numero)] = sel.value;
+  });
+  const btn = document.getElementById('btnEntregar');
+  btn.disabled = true; btn.innerText = '⏳ CORRIGINDO...';
+  try {
+    const r = await fetch('/entregar_prova', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({prova_id: provaAtual.prova_id, respostas: respostas})});
+    const d = await r.json();
+    if (d.erro) { alert(d.erro); btn.disabled = false; btn.innerText = '✅ ENTREGAR PROVA'; return; }
+    const mapa = {}; d.detalhes.forEach(function(x){ mapa[x.numero] = x; });
+    provaAtual.questoes.forEach(function(q){
+      const det = mapa[q.numero]; if (!det) return;
+      const box = document.getElementById('q-' + q.numero);
+      box.querySelectorAll('.opcao').forEach(function(op){
+        const letra = op.querySelector('input').value;
+        if (letra === det.resposta_correta) op.classList.add('certa');
+        else if (letra === det.sua_resposta) op.classList.add('errada');
+        op.querySelector('input').disabled = true;
+      });
+    });
+    btn.style.display = 'none';
+    document.getElementById('areaResultado').innerHTML =
+      '<div class="resultado-box"><h2>🎉 Resultado</h2><div class="nota">' + d.nota + '</div><p>Nota de 0 a 1000</p>' +
+      '<p style="margin-top:10px;font-size:18px"><b>' + d.acertos + ' acertos</b> de ' + d.total + ' questões — ' + d.erros + ' erros</p>' +
+      '<p style="color:#64748b;margin-top:6px">Você respondeu ' + d.respondidas + ' de ' + d.total + ' questões. As certas ficaram verdes e as erradas, vermelhas.</p></div>';
+    window.scrollTo({top: document.getElementById('areaResultado').offsetTop, behavior: 'smooth'});
+  } catch(e) { alert('Erro ao entregar: ' + e.message); btn.disabled = false; btn.innerText = '✅ ENTREGAR PROVA'; }
+}
+verificaModo();
 </script>
-<footer style="background:#0f172a;color:#e2e8f0;text-align:center;padding:24px 16px;border-radius:16px;margin-top:24px">
+<footer>
 <div style="font-weight:900;color:#fff">BANCO DE PROVAS BRASIL</div>
 <div style="font-size:13px;color:#94a3b8;margin:6px 0">Desenvolvido em Joao Pessoa - PB</div>
-<div style="font-size:14px"><a href="mailto:contato@bancodeprovasbrasil.com.br" style="color:#facc15;text-decoration:none;font-weight:bold">contato@bancodeprovasbrasil.com.br</a></div>
+<div style="font-size:14px"><a href="mailto:contato@bancodeprovasbrasil.com.br">contato@bancodeprovasbrasil.com.br</a></div>
 <div style="font-size:12px;color:#64748b;margin-top:10px">&copy; 2026 Banco de Provas Brasil - Todos os direitos reservados.</div>
 </footer>
-
 </body></html>

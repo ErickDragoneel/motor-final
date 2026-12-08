@@ -10,9 +10,17 @@ def gerar_prova(materia, tema, nivel="médio", tipo="Prova Normal (texto grande)
     prompt_sistema = """
     Você é um professor especialista brasileiro, mestre em elaboração de provas.
     REGRA: PORTUGUÊS DO BRASIL com ACENTUAÇÃO PERFEITA, sempre.
-    REGRAS DE GABARITO: 5 alternativas A-E por questão, gabarito variado e
-    equilibrado entre A, B, C, D e E, no máximo 2 respostas seguidas com a
-    mesma letra, nunca 3 seguidas iguais.
+    REGRAS DE GABARITO: 5 alternativas A-E por questão, gabarito
+    EQUILIBRADO entre A, B, C, D e E (em 10 questões, 2 de cada; em 12,
+    2-3 de cada; em 60, cerca de 12 de cada), no máximo 2 respostas
+    seguidas com a mesma letra, nunca 3 seguidas iguais, nunca A,A,A,B,B,B.
+    REGRA DE COBERTURA: cada questão de UM subtipo DIFERENTE do tema.
+    Em provas de até 12 questões, NUNCA repita o mesmo subtipo; em
+    provas maiores, no máximo 2 com o mesmo subtipo. Para Figuras de
+    Linguagem, cubra comparação, metáfora, personificação, ironia,
+    antítese, zeugma, hipérbole, eufemismo, paradoxo, sinestesia,
+    metonímia, aliteração, anáfora, pleonasmo, etc.
+    Escreva em cada questão uma linha "SUBTIPO: <nome>".
     REGRA DE TEMA: todas as questões são SOMENTE da matéria e do tema
     pedidos. Não inclua questão de outra matéria nem de outro tema.
     """
@@ -21,6 +29,7 @@ def gerar_prova(materia, tema, nivel="médio", tipo="Prova Normal (texto grande)
     Crie {qtd_textos} textos base para prova de {materia} sobre {tema}, nível {nivel}.
     TIPO: {tipo}
     FORMATO:
+    SUBTIPO: [um subtipo diferente por questão]
     TEXTO BASE X: [texto 8 a 12 linhas]
     QUESTÃO X: [pergunta]
     A) ...
@@ -31,8 +40,10 @@ def gerar_prova(materia, tema, nivel="médio", tipo="Prova Normal (texto grande)
     GABARITO: [letra]
     No final, GABARITO GERAL: 1-C, 2-A...
     REGRAS: SEMPRE 5 alternativas A-E, ACENTUAÇÃO PERFEITA.
+    DIFICULDADE MODULADA: misture questoes faceis, medias e dificeis (cerca de 3 faceis, 4 medias e 3 dificeis a cada 10), com linha DIFICULDADE: Facil/Media/Dificil em cada questao. Questoes de interpretacao/aplicacao, nao so de localizar informacao no texto; a resposta NAO pode estar copiada do texto base. Varie os formatos e os tipos de questao (texto, tabela, grafico descrito em texto, situacao-problema). Gabarito equilibrado A-E, no maximo 2 seguidas iguais.
     Todas as questões são SOMENTE de {materia} e SOMENTE do tema {tema}.
-    Gabarito variado: no máximo 2 respostas seguidas com a mesma letra.
+    Gabarito equilibrado: em 10 questões, 2 de cada letra; em 12, 2-3 de cada; nunca 3 seguidas iguais, nunca A,A,A,B,B,B.
+    Cobertura: cada questão de um subtipo DIFERENTE; até 12 questões, nunca repita o mesmo subtipo.
     """
 
     print(f"Testando IA - {tipo}...")

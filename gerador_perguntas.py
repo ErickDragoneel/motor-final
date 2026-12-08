@@ -34,9 +34,17 @@ Dificuldade: {dificuldade}
 
 REGRAS OBRIGATORIAS:
 - Todas as questoes sao SOMENTE da materia e do tema acima.
+- COBERTURA: cada questao trata de UM subtipo DIFERENTE do tema.
+  Em provas de ate 12 questoes, NUNCA repita o mesmo subtipo; em
+  provas maiores, no maximo 2 com o mesmo subtipo. Para Figuras de
+  Linguagem, cubra comparacao, metafora, personificacao, ironia,
+  antitese, zeugma, hiperbole, eufemismo, paradoxo, sinestesia,
+  metonimia, aliteracao, anafora, pleonasmo, etc. - nao so 2 ou 3.
+  Escreva em cada questao uma linha "SUBTIPO: <nome>".
 - Cada questao tem EXATAMENTE 5 alternativas A) B) C) D) E), com 1 correta.
-- Gabarito variado e equilibrado entre A, B, C, D e E: no maximo
-  2 respostas seguidas com a mesma letra, nunca 3 seguidas iguais.
+- GABARITO EQUILIBRADO entre A, B, C, D e E: em 10 questoes, 2 de
+  cada letra; em 12, 2-3 de cada; em 60, cerca de 12 de cada. Nunca
+  0 de uma letra, nunca 3 seguidas iguais, nunca A,A,A,B,B,B.
 
 Formato:
 1. Pergunta
