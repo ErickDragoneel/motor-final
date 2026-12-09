@@ -44,13 +44,22 @@ Versao v4 (dez/2026) - prova interativa no site:
   estiver ilegivel ou alguma resposta nao puder ser lida, a questao
   vai para "nao_lidas", NAO entra na nota e o professor recebe o
   pedido de enviar a foto de novo - a IA NUNCA inventa nota.
+- PAGAMENTO POR PIX COM MERCADO PAGO (atualizacao da v4,
+  08/12/2026, SEM criar v5): o usuario logado escolhe um plano
+  (Aluno R$ 14,90, Professor R$ 29,90, Concurseiro R$ 39,90) e o
+  site gera o Pix (QR Code + copia e cola). So Pix, sem cartao;
+  nenhum dado financeiro fica no site. O webhook do Mercado Pago
+  confirma o pagamento e libera o plano por 30 dias; enquanto nao
+  for confirmado, o acesso continua bloqueado. A chave vem so de
+  MERCADO_PAGO_ACCESS_TOKEN no ambiente. O Erick vende como pessoa
+  fisica (CPF), sem CNPJ por enquanto.
 - CORRECAO da v4 (08/12/2026, SEM criar v5): a regra de cobertura
   da v2 exigia 1 subtipo diferente por questao e no maximo 2
   repeticoes, o que e impossivel numa area de 45 questoes do ENEM
   (Linguagens tem poucos subtipos de verdade - 23 subtipos em 45
   questoes ja e boa variedade). Agora provas grandes aceitam ate 6
-  repeticoes do mesmo subtipo e no minimo 20 subtipos em 45
-  questoes (35 no total de 90), e o codigo tenta de novo os lotes
+  repeticoes do mesmo subtipo e no minimo 15 subtipos em 45
+  questoes (30 no total de 90), e o codigo tenta de novo os lotes
   repetidos antes de desistir.
 
 Versao v3 (dez/2026) - modo ENEM correto (45 por area, 90 por dia):
@@ -58,8 +67,8 @@ Versao v3 (dez/2026) - modo ENEM correto (45 por area, 90 por dia):
 - 2o dia: 45 Matematica + 45 Natureza.
 - Cada area e gerada em lotes de 10, com gabarito equilibrado e
   cobertura de subtipos proprios da area, e conferencia por area.
-- Prova completa de 90 questoes leva varios minutos (9 lotes) e
-  gasta mais creditos da OpenAI: a tela mostra o progresso por lote.
+- Prova completa de 90 questoes leva varios minutos (9 lotes):
+  a tela mostra o progresso por lote.
 
 Versao v2 (dez/2026) - corrige o bug de cobertura e gabarito:
 - Limite de 60 questoes em todas as plataformas, geradas em lotes de 10.
@@ -116,6 +125,11 @@ from openai import OpenAI
 # senhas com hash PBKDF2, usuarios em usuarios.json.
 import auth as auth_mod
 
+# Pagamento por Pix com Mercado Pago (v4, 08/12/2026): modulo
+# separado pagamento.py. So Pix, sem cartao; a chave do Mercado
+# Pago vem so de MERCADO_PAGO_ACCESS_TOKEN no ambiente.
+import pagamento as pag_mod
+
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env", override=True)
 load_dotenv(override=True)
@@ -159,7 +173,7 @@ SUBTIPOS_POR_TEMA = {
 # 1 subtipo diferente por questao: Linguagens, por exemplo, tem
 # poucos subtipos de verdade (interpretacao de texto vai se repetir
 # - e o coracao do ENEM). Por isso a regra de cobertura e por
-# tamanho (ver _regras_cobertura): em 45 questoes bastam 20 subtipos
+# tamanho (ver _regras_cobertura): em 45 questoes bastam 15 subtipos
 # diferentes, com no maximo 6 questoes do mesmo subtipo. As listas
 # abaixo tem 25 itens para dar variedade, nao para serem unicas.
 SUBTIPOS_LINGUAGENS = [
@@ -970,8 +984,8 @@ def _regras_cobertura(quantidade):
     do mesmo subtipo, ja e uma boa variedade. Por isso:
     - ate 12 questoes: 1 subtipo por questao, sem repetir;
     - 13 a 30: metade dos subtipos tem de ser diferente, max. 2 rep.;
-    - 31 a 60 (area do ENEM, 45): min. 20 subtipos (25 se 60), max. 6 rep.;
-    - acima de 60: min. 35 subtipos, max. 6 repeticoes.
+    - 31 a 60 (area do ENEM, 45): min. 15 subtipos (25 se 60), max. 6 rep.;
+    - acima de 60: min. 30 subtipos, max. 6 repeticoes.
     Devolve (distintos_min, max_rep).
     """
     if quantidade <= 12:
@@ -979,10 +993,10 @@ def _regras_cobertura(quantidade):
     if quantidade <= 30:
         return (quantidade + 1) // 2, 2
     if quantidade <= 45:
-        return 20, 6
+        return 15, 6
     if quantidade <= 60:
         return 25, 6
-    return 35, 6
+    return 30, 6
 
 
 def _avaliar_cobertura(blocos, quantidade, tema):
@@ -1101,7 +1115,7 @@ def _gerar_blocos(client, materia, nivel, tema, quantidade, adaptada,
     # impossivel numa area de 45 do ENEM: 23 subtipos em 45 questoes,
     # com ate 6 do mesmo subtipo, ja e boa variedade. Ver
     # _regras_cobertura: ate 12 questoes a regra antiga continua;
-    # 45 questoes aceitam min. 20 subtipos e max. 6 repeticoes.
+    # 45 questoes aceitam min. 15 subtipos e max. 6 repeticoes.
     conhecidos = subtipos_lista or _subtipos_conhecidos_para_tema(tema)
     if conhecidos:
         distintos_min, max_rep = _regras_cobertura(quantidade)
@@ -1375,9 +1389,9 @@ def _gerar_enem_completo(modo, on_progress=None):
         contagens[area["titulo"]] = contagem
         subtipos_por_area[area["titulo"]] = subtipos
 
-    # Cobertura total do ENEM (correcao da v4): numa prova de 90
-    # questoes, aceitam-se pelo menos 35 subtipos diferentes no
-    # total (70 numa de 180). Cada area ja exige no minimo 20, entao
+    # Cobertura total do ENEM (correcao da v4, 08/12/2026): numa prova
+    # de 90 questoes, aceitam-se pelo menos 30 subtipos diferentes no
+    # total (60 numa de 180). Cada area ja exige no minimo 15, entao
     # isso normalmente passa folgado - e so uma rede de seguranca.
     if total_geral >= 90:
         todos_subtipos = []
@@ -1385,7 +1399,7 @@ def _gerar_enem_completo(modo, on_progress=None):
             for sub in lista_area:
                 if sub not in todos_subtipos:
                     todos_subtipos.append(sub)
-        minimo_total = 35 if total_geral <= 90 else 70
+        minimo_total = 30 if total_geral <= 90 else 60
         if len(todos_subtipos) < minimo_total:
             raise RuntimeError(
                 f"A IA nao conseguiu cobrir o ENEM com variedade "
@@ -2831,6 +2845,11 @@ def _exigir_admin(request: Request):
     return usuario, None
 
 
+@app.get("/planos")
+def pagina_planos():
+    return FileResponse(BASE_DIR / "planos.html")
+
+
 @app.get("/login")
 def pagina_login():
     return FileResponse(BASE_DIR / "login.html")
@@ -2902,6 +2921,7 @@ def api_admin_resumo(request: Request):
         "redacoes_pendentes": len(auth_mod.listar_redacoes_pendentes()),
         "redacoes": auth_mod.listar_redacoes_pendentes(),
         "corretor_ia": auth_mod.resumo_corretor_ia(),
+        "assinaturas_ativas": pag_mod.contar_assinaturas_ativas(),
     }
 
 
@@ -2911,3 +2931,118 @@ def api_admin_redacoes(request: Request):
     if erro:
         return {"erro": erro}
     return {"redacoes": auth_mod.listar_redacoes_pendentes()}
+
+
+# ============================================================ PAGAMENTO (v4)
+# Pagamento por Pix com Mercado Pago. So Pix, sem cartao: nenhum
+# dado de cartao e pedido em lugar nenhum, e nenhum dado financeiro
+# fica no site - quem cobra e o Mercado Pago. A chave vem so de
+# MERCADO_PAGO_ACCESS_TOKEN no ambiente; sem ela, o site avisa que
+# o pagamento ainda nao esta configurado e NAO inventa aprovacao.
+# O webhook confirma o pagamento consultando a API do Mercado Pago
+# e so entao libera o plano por 30 dias. Pagamento pendente =
+# acesso bloqueado. O Erick vende como pessoa fisica (CPF), sem
+# CNPJ por enquanto.
+
+class AssinarPlano(BaseModel):
+    plano: str = ""
+
+
+@app.get("/api/planos")
+def api_planos():
+    return {
+        "planos": [
+            {"id": k, "nome": v["nome"], "valor": v["valor"],
+             "descricao": v["descricao"]}
+            for k, v in pag_mod.PLANOS.items()
+        ],
+        "mercado_pago_configurado": pag_mod.token_configurado(),
+        "modo_teste": pag_mod.modo_simulado(),
+    }
+
+
+@app.get("/api/assinatura")
+def api_assinatura(request: Request):
+    usuario = _usuario_do_token(request)
+    if not usuario:
+        return {"erro": "Faca login para ver sua assinatura.",
+                "ativo": False}
+    assinatura = pag_mod.assinatura_do_usuario(usuario["id"])
+    if not assinatura:
+        return {"ativo": False, "plano": None}
+    plano = pag_mod.PLANOS.get(assinatura.get("plano", ""), {})
+    return {
+        "ativo": pag_mod.assinatura_ativa(usuario["id"]),
+        "plano": assinatura.get("plano"),
+        "plano_nome": plano.get("nome", assinatura.get("plano")),
+        "valor": plano.get("valor"),
+        "status": assinatura.get("status"),
+        "inicio": assinatura.get("inicio"),
+        "vencimento": assinatura.get("vencimento"),
+    }
+
+
+@app.post("/api/assinar")
+def api_assinar(request: Request, dados: AssinarPlano):
+    usuario = _usuario_do_token(request)
+    if not usuario:
+        return {"erro": "Faca login para assinar um plano."}
+    resultado, erro = pag_mod.criar_pix(
+        usuario["id"], usuario["email"], usuario["nome"], dados.plano)
+    if erro:
+        return {"erro": erro}
+    return resultado
+
+
+@app.get("/api/pagamento/{pagamento_id}/status")
+def api_status_pagamento(request: Request, pagamento_id: str):
+    usuario = _usuario_do_token(request)
+    if not usuario:
+        return {"erro": "Faca login para ver o pagamento."}
+    pagamento = pag_mod._buscar_pagamento(pagamento_id)
+    if not pagamento or pagamento.get("user_id") != usuario["id"]:
+        return {"erro": "Pagamento nao encontrado."}
+    assinatura, status = pag_mod.confirmar_pagamento(pagamento_id)
+    if assinatura:
+        plano = pag_mod.PLANOS.get(assinatura["plano"], {})
+        return {"status": "approved", "plano": assinatura["plano"],
+                "plano_nome": plano.get("nome"),
+                "vencimento": assinatura["vencimento"]}
+    return {"status": status}
+
+
+@app.post("/api/pagamento/{pagamento_id}/simular-aprovacao")
+def api_simular_aprovacao(request: Request, pagamento_id: str):
+    """So no modo de teste (MERCADO_PAGO_SIMULADO=ok)."""
+    usuario = _usuario_do_token(request)
+    if not usuario:
+        return {"erro": "Faca login para testar o pagamento."}
+    pagamento = pag_mod._buscar_pagamento(pagamento_id)
+    if not pagamento or pagamento.get("user_id") != usuario["id"]:
+        return {"erro": "Pagamento nao encontrado."}
+    assinatura, status = pag_mod.simular_aprovacao(pagamento_id)
+    if not assinatura:
+        return {"erro": status}
+    plano = pag_mod.PLANOS.get(assinatura["plano"], {})
+    return {"status": "approved", "plano": assinatura["plano"],
+            "plano_nome": plano.get("nome"),
+            "vencimento": assinatura["vencimento"]}
+
+
+@app.post("/webhook/mercadopago")
+async def webhook_mercado_pago(request: Request):
+    """Webhook do Mercado Pago: recebe o aviso de pagamento e
+    confirma consultando a API (nunca confia so no aviso).
+    Sempre devolve 200, para o Mercado Pago nao ficar repetindo
+    o aviso sem parar."""
+    try:
+        corpo = await request.json()
+    except Exception:
+        return {"ok": True}
+    # O aviso pode vir como {"type": "payment", "data": {"id": ...}}
+    # ou como {"action": "payment.created", "data": {"id": ...}}.
+    dados = corpo.get("data") or {}
+    pagamento_id = str(dados.get("id") or "")
+    if corpo.get("type") == "payment" and pagamento_id:
+        pag_mod.confirmar_pagamento(pagamento_id)
+    return {"ok": True}

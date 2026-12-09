@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Assinar - Banco de Provas Brasil</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;font-family:Arial,Helvetica,sans-serif}
+  body{background:#f6f7f9;color:#222}
+  header{background:#fff;text-align:center;padding:24px 16px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+  header h1{font-size:24px}
+  header p{font-size:14px;color:#555;margin-top:6px}
+  main{max-width:640px;margin:24px auto;padding:0 16px 40px}
+  .card{background:#fff;border-radius:16px;padding:20px;margin-bottom:16px;box-shadow:0 2px 12px rgba(0,0,0,.06)}
+  .card h2{font-size:18px;margin-bottom:6px}
+  .card p{font-size:14px;color:#555;line-height:1.5}
+  .valor{font-size:28px;font-weight:900;color:#2563eb;margin:8px 0}
+  .btn{display:block;text-align:center;text-decoration:none;color:#fff;font-weight:bold;padding:14px;border-radius:10px;font-size:16px;background:#2563eb;border:0;width:100%;cursor:pointer;margin-top:12px}
+  .btn:disabled{background:#94a3b8;cursor:wait}
+  .btn-verde{background:#16a34a}
+  .aviso{background:#fef9c3;border:1px solid #facc15;border-radius:10px;padding:14px;font-size:14px;line-height:1.5;margin-bottom:16px}
+  .erro{background:#fee2e2;border:1px solid #ef4444;border-radius:10px;padding:14px;font-size:14px;line-height:1.5;margin-bottom:16px;color:#991b1b}
+  .ok{background:#dcfce7;border:1px solid #16a34a;border-radius:10px;padding:14px;font-size:14px;line-height:1.5;margin-bottom:16px;color:#166534}
+  .pix{text-align:center}
+  .pix img{max-width:240px;width:100%;border:1px solid #e2e8f0;border-radius:12px;margin:12px 0}
+  .pix textarea{width:100%;height:70px;font-size:12px;padding:10px;border:1px solid #cbd5e1;border-radius:8px}
+  .voltar{display:block;text-align:center;margin-top:16px;color:#2563eb;font-weight:700;text-decoration:none}
+  .ativo{border-left:6px solid #16a34a}
+</style>
+</head>
+<body>
+<header>
+  <h1>💳 Assinar o Banco de Provas Brasil</h1>
+  <p>Pagamento só por Pix, pelo Mercado Pago. Nenhum dado de cartão é pedido aqui.</p>
+</header>
+<main>
+  <div id="msg"></div>
+  <div id="assinatura"></div>
+
+  <div class="card">
+    <h2>🎓 Aluno — R$ 14,90/mês</h2>
+    <p>Simulados ENEM e histórico de evolução.</p>
+    <button class="btn" onclick="assinar('aluno', this)">Assinar Aluno por Pix</button>
+  </div>
+  <div class="card">
+    <h2>📚 Professor — R$ 29,90/mês</h2>
+    <p>Provas por turma, até 60 questões, notas por turma e bimestre.</p>
+    <button class="btn" onclick="assinar('professor', this)">Assinar Professor por Pix</button>
+  </div>
+  <div class="card">
+    <h2>🏆 Concurseiro — R$ 39,90/mês</h2>
+    <p>Prova por banca, com redação quando a banca cobra.</p>
+    <button class="btn" onclick="assinar('concurseiro', this)">Assinar Concurseiro por Pix</button>
+  </div>
+
+  <div id="pix" class="card pix" style="display:none"></div>
+  <a class="voltar" href="/">← Voltar para a inicial</a>
+</main>
+<script>
+function token(){ return localStorage.getItem('bp_token') || ''; }
+function mostrar(html, classe){ document.getElementById('msg').innerHTML = '<div class="'+classe+'">'+html+'</div>'; }
+
+async function carregar(){
+  if (!token()) { window.location.href = '/login'; return; }
+  var r = await fetch('/api/assinatura', {headers:{'Authorization':'Bearer '+token()}});
+  var d = await r.json();
+  if (d.erro) { mostrar(d.erro, 'erro'); return; }
+  if (d.ativo) {
+    document.getElementById('assinatura').innerHTML =
+      '<div class="card ativo"><h2>✅ Plano ativo</h2><p>Plano <b>'+d.plano_nome+'</b> — R$ '+d.valor.toFixed(2).replace('.',',')+'/mês, válido até <b>'+d.vencimento+'</b>.</p></div>';
+  } else if (d.plano) {
+    document.getElementById('assinatura').innerHTML =
+      '<div class="card"><h2>Plano '+d.plano_nome+'</h2><p>Status: <b>'+d.status+'</b> — válido até '+d.vencimento+'. Faça um novo pagamento para renovar.</p></div>';
+  }
+  var p = await fetch('/api/planos');
+  var pd = await p.json();
+  if (!pd.mercado_pago_configurado && !pd.modo_teste) {
+    mostrar('O pagamento ainda não está configurado. O Erick precisa colocar a chave do Mercado Pago no Render antes de receber Pix.', 'aviso');
+  } else if (pd.modo_teste) {
+    mostrar('MODO DE TESTE ligado: os Pix gerados aqui são fictícios e não cobram nada de verdade.', 'aviso');
+  }
+}
+
+async function assinar(plano, botao){
+  botao.disabled = true; botao.textContent = 'Gerando Pix...';
+  var r = await fetch('/api/assinar', {method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+token()}, body: JSON.stringify({plano: plano})});
+  var d = await r.json();
+  botao.disabled = false; botao.textContent = 'Assinar por Pix';
+  if (d.erro) { mostrar(d.erro, 'erro'); return; }
+  var caixa = document.getElementById('pix');
+  caixa.style.display = 'block';
+  var qr = d.qr_code_base64 && !d.teste
+    ? '<img src="data:image/png;base64,'+d.qr_code_base64+'" alt="QR Code Pix">'
+    : '<p style="font-size:14px;color:#64748b">QR Code de teste (não pague nada de verdade).</p>';
+  caixa.innerHTML = '<h2>Pix gerado — Plano '+d.plano_nome+' — R$ '+d.valor.toFixed(2).replace('.',',')+'</h2>'
+    + qr
+    + '<p style="font-size:14px;color:#555">Copie o código abaixo e cole no aplicativo do seu banco:</p>'
+    + '<textarea id="copia" readonly>'+d.qr_code+'</textarea>'
+    + '<button class="btn btn-verde" onclick="copiar()">Copiar código Pix</button>'
+    + (d.teste ? '<button class="btn" style="background:#f97316;margin-top:10px" onclick="simular(\''+d.pagamento_id+'\')">Simular pagamento aprovado (teste)</button>' : '')
+    + '<p id="status-pix" style="margin-top:12px;font-weight:bold">Aguardando pagamento... o site libera sozinho quando o Pix cair.</p>';
+  window._pagamento_id = d.pagamento_id;
+  verificar();
+}
+function copiar(){
+  var t = document.getElementById('copia'); t.select();
+  document.execCommand('copy');
+  alert('Código Pix copiado!');
+}
+async function verificar(){
+  if (!window._pagamento_id) return;
+  var r = await fetch('/api/pagamento/'+window._pagamento_id+'/status', {headers:{'Authorization':'Bearer '+token()}});
+  var d = await r.json();
+  if (d.status === 'approved') {
+    document.getElementById('status-pix').textContent = '✅ Pagamento aprovado! Plano '+d.plano_nome+' ativo até '+d.vencimento+'.';
+    mostrar('Pagamento aprovado! Seu plano está ativo até '+d.vencimento+'.', 'ok');
+    window._pagamento_id = null; carregar(); return;
+  }
+  setTimeout(verificar, 5000);
+}
+async function simular(id){
+  var r = await fetch('/api/pagamento/'+id+'/simular-aprovacao', {method:'POST', headers:{'Authorization':'Bearer '+token()}});
+  var d = await r.json();
+  if (d.erro) { mostrar(d.erro, 'erro'); return; }
+  document.getElementById('status-pix').textContent = '✅ Pagamento aprovado (teste)! Plano ativo até '+d.vencimento+'.';
+  window._pagamento_id = null; carregar();
+}
+carregar();
+</script>
+</body>
+</html>

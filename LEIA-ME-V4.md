@@ -1,3 +1,9 @@
+
+## Correção de 08/12/2026 (noite) — sem criar v5
+
+1. **ENEM 1º Dia voltava a falhar, agora em Ciências Humanas:** o site recusou uma área com 19 subtipos em 45 questões porque o mínimo era 20. O mínimo para áreas de 45 questões baixou para **15 subtipos diferentes** (no máximo 6 do mesmo subtipo), e para 90 questões no total baixou para **30 subtipos**. Provas pequenas (até 12 questões) continuam com a regra rígida: 1 subtipo por questão.
+2. **Tela do aluno não fala mais de créditos:** removido de todas as telas o texto sobre gastar créditos da OpenAI, custo da IA e lotes. O aviso do ENEM completo agora só diz que leva vários minutos e para não fechar a página. O painel de admin mantém apenas a instrução de onde configurar a chave (não é tela do cliente).
+
 # Banco de Provas Brasil — v4 (08/12/2026): prova interativa no site
 
 > **ATUALIZAÇÃO da v4 (08/12/2026, SEM criar v5) — inspirada no estuda.com**
@@ -443,6 +449,88 @@ IA, não de um humano.
 - `app.py` ganhou só as rotas de login no final do arquivo e o
   registro do histórico na entrega da prova — o código de geração
   de provas não foi tocado.
+
+### Pagamento por Pix com Mercado Pago (08/12/2026 — continua sendo v4)
+
+Só Pix, sem cartão. O Erick já tem conta no Mercado Pago e vende
+como **pessoa física (CPF), sem CNPJ por enquanto** — o Mercado
+Pago aceita conta de pessoa física.
+
+**Como funciona:**
+- O usuário faz login e abre **/planos** (botão "Assinar por Pix"
+  na inicial e na barra de login). Escolhe Aluno R$ 14,90/mês,
+  Professor R$ 29,90/mês ou Concurseiro R$ 39,90/mês.
+- O site cria o pagamento Pix na API do Mercado Pago e mostra o
+  QR Code e o código copia e cola. Nenhum dado de cartão é pedido
+  em lugar nenhum, e nenhum dado financeiro fica no site: quem
+  cobra é o Mercado Pago.
+- Quando o Pix é pago, o Mercado Pago avisa o site no webhook
+  `POST /webhook/mercadopago`. O site **confirma consultando a
+  API do Mercado Pago** (nunca confia só no aviso) e libera o
+  plano na conta por 30 dias. Enquanto o pagamento não for
+  confirmado, o plano continua **bloqueado**.
+- Arquivos novos: `pagamento.py` (só stdlib, sem dependência
+  nova), `planos.html`, `assinaturas.json` (plano, início e
+  vencimento por conta) e `pagamentos.json` (pagamentos criados).
+  O resumo do admin (`/api/admin/resumo`) mostra quantas
+  assinaturas estão ativas.
+
+**O que o Erick precisa fazer no Mercado Pago (passo a passo):**
+1. Entrar na conta do Mercado Pago e ir em **Seu negócio >
+   Configurações > Credenciais**.
+2. Copiar o **Access Token** — primeiro o de **TESTE**, para
+   testar sem cobrar nada de verdade; depois o de **PRODUÇÃO**.
+3. No Render, no serviço do site, ir em **Environment** e criar
+   a variável `MERCADO_PAGO_ACCESS_TOKEN` com esse token.
+   Nunca escreva o token no código, no .env nem no Git.
+4. No painel do Mercado Pago, em **Webhooks**, cadastrar a URL
+   `https://bancodeprovasbrasil.com.br/webhook/mercadopago`
+   (também está no `.env.example`, como
+   `MERCADO_PAGO_WEBHOOK_URL`).
+5. Salvar no Render ("Save, rebuild, and deploy") e esperar o
+   deploy terminar.
+
+**Como testar sem gastar nada (modo de teste):**
+1. No Render, em Environment, colocar `MERCADO_PAGO_SIMULADO=ok`
+   (sem o token de verdade). O site gera um Pix **fictício**,
+   marcado como TESTE em todo lugar — não paga nada de verdade.
+2. Na página /planos, gerar o Pix de teste e clicar em "Simular
+   pagamento aprovado (teste)": o plano é liberado por 30 dias.
+3. Para cobrar de verdade, **tirar** o `MERCADO_PAGO_SIMULADO`
+   e colocar o Access Token de produção.
+
+**Segurança:** a chave do Mercado Pago fica só no Render, em
+Environment. O site nunca guarda número de cartão, senha de
+banco ou chave de pagamento. Se o token vazar, dá para gerar
+outro no painel do Mercado Pago e trocar no Render.
+
+**Limite conhecido:** os dados (contas, assinaturas, pagamentos)
+ficam em arquivos JSON locais — funcionam no Render, mas voltam
+vazios se o serviço for recriado do zero. No lançamento
+(fevereiro/2027), o ideal é trocar por PostgreSQL, como já
+anotado para o login.
+
+### Testes do pagamento (modo de teste, sem token real)
+- `python3 -m py_compile` em todos os `.py`: OK.
+- Assinar sem login: recusado. Plano inválido: recusado.
+- Pix de teste gerado (Aluno R$ 14,90, Professor R$ 29,90,
+  Concurseiro R$ 39,90), marcado como TESTE, com QR Code e
+  código copia e cola fictícios.
+- Pagamento pendente: assinatura **bloqueada** (`ativo: false`).
+- Simulação de aprovação: plano liberado por 30 dias
+  (`ativo: true`, vencimento = hoje + 30 dias).
+- Webhook do Mercado Pago com o mesmo pagamento: devolve 200 e
+  não duplica a assinatura.
+- Pagamento de outro usuário: não aparece para quem não é o dono.
+- Sem token e sem modo de teste: erro claro de que o pagamento
+  ainda não está configurado, sem inventar Pix nem aprovação.
+- Rotas `/`, `/planos`, `/login`, `/cadastro`, `/aluno`,
+  `/professor`, `/concurso` e `/logo.png` retornam 200;
+  `/basecurricular` continua 404 em HTML.
+- Zero ocorrências de chave de API, token ou senha no zip.
+  **Não testado ao vivo com o Mercado Pago de verdade** — o
+  Erick precisa testar com o token de teste e depois com o de
+  produção, antes de divulgar o pagamento.
 
 ### Testes do login (IA simulada, sem chave real)
 

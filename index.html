@@ -77,6 +77,7 @@
         if (!u) return;
         var barra = document.getElementById('barra-login');
         barra.innerHTML = 'Olá, <b>' + u.nome.replace(/</g,'&lt;') + '</b> &nbsp;·&nbsp; ' +
+          '<a href="/planos" style="color:#16a34a;font-weight:700">Assinar plano</a> &nbsp;·&nbsp; ' +
           '<a href="/historico" style="color:#2563eb;font-weight:700">Meu histórico</a>' +
           (u.papel === 'admin' ? ' &nbsp;·&nbsp; <a href="/admin" style="color:#2563eb;font-weight:700">Painel do admin</a>' : '') +
           ' &nbsp;·&nbsp; <a href="#" onclick="localStorage.removeItem(\'bp_token\');localStorage.removeItem(\'bp_usuario\');location.reload();return false;" style="color:#64748b">Sair</a>';
@@ -111,6 +112,7 @@
     <div class="preco"><h3>Aluno</h3><div class="valor">R$ 14,90<span style="font-size:14px">/mês</span></div><p>Simulados ENEM e histórico de evolução.</p></div>
     <div class="preco"><h3>Concurseiro</h3><div class="valor">R$ 39,90<span style="font-size:14px">/mês</span></div><p>Prova por banca, com redação quando a banca cobra.</p></div>
   </div>
+  <p style="text-align:center;margin-top:16px"><a class="btn-hero" href="/planos" style="display:inline-block;background:#16a34a;color:#fff;text-decoration:none;font-weight:900;padding:14px 28px;border-radius:10px;font-size:16px">Assinar por Pix</a></p>
   <p style="text-align:center;font-size:13px;color:#64748b;margin-top:14px">Pacotes para escolas e cursinhos: fale com a gente pelo e-mail abaixo.</p>
 </main>
 <footer>

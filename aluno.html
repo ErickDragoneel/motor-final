@@ -71,9 +71,9 @@ footer a{color:#facc15;text-decoration:none;font-weight:bold}
 
 <script>
 const ENEM_INFO = {
-  dia1: 'Vai gerar <b>90 questões</b> — 45 de Linguagens e Códigos + 45 de Ciências Humanas — <b>+ proposta de Redação</b> com um tema atual e importante para a sociedade (cada prova tem um tema diferente).<br><br>⏳ <b>Leva vários minutos</b> (são 9 lotes de 10 questões) e <b>gasta mais créditos da OpenAI</b>. Não feche a página: o progresso aparece abaixo, área por área.',
-  dia2: 'Vai gerar <b>90 questões</b> — 45 de Matemática + 45 de Ciências da Natureza.<br><br>⏳ <b>Leva vários minutos</b> (são 9 lotes de 10 questões) e <b>gasta mais créditos da OpenAI</b>. Não feche a página: o progresso aparece abaixo, área por área.',
-  completo: 'Vai gerar <b>180 questões</b> — o ENEM inteiro: 1º dia (45 Linguagens + 45 Humanas + Redação) e 2º dia (45 Matemática + 45 Natureza).<br><br>⏳ <b>Leva muitos minutos</b> (são 18 lotes de 10 questões) e <b>gasta bastante crédito da OpenAI</b>. Se preferir, faça um dia de cada vez. Não feche a página: o progresso aparece abaixo.'
+  dia1: 'Vai gerar <b>90 questões</b> — 45 de Linguagens e Códigos + 45 de Ciências Humanas — <b>+ proposta de Redação</b> com um tema atual e importante para a sociedade (cada prova tem um tema diferente).<br><br>⏳ <b>Leva vários minutos</b>. Não feche a página: o progresso aparece abaixo, área por área.',
+  dia2: 'Vai gerar <b>90 questões</b> — 45 de Matemática + 45 de Ciências da Natureza.<br><br>⏳ <b>Leva vários minutos</b>. Não feche a página: o progresso aparece abaixo, área por área.',
+  completo: 'Vai gerar <b>180 questões</b> — o ENEM inteiro: 1º dia (45 Linguagens + 45 Humanas + Redação) e 2º dia (45 Matemática + 45 Natureza).<br><br>⏳ <b>Leva muitos minutos</b>. Se preferir, faça um dia de cada vez. Não feche a página: o progresso aparece abaixo.'
 };
 let provaAtual = null; // {prova_id, questoes} — sem gabarito
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
@@ -122,7 +122,7 @@ async function gerarENEM(modo){
   const btn = document.getElementById('btnGerar');
   btn.disabled = true; btn.innerText = '⏳ GERANDO ENEM... NÃO FECHE A PÁGINA';
   document.getElementById('areaProva').innerHTML = '';
-  mostrarProgresso('Começando... 1º lote a caminho.');
+  mostrarProgresso('Começando... Gerando as primeiras questões.');
   try {
     const r = await fetch('/gerar_enem_interativo_stream?modo=' + encodeURIComponent(modo));
     if (!r.ok || !r.body) throw new Error('stream indisponível');
@@ -212,7 +212,7 @@ async function corrigirRedacao(){
     html += '</table>';
     if (d.erros_principais && d.erros_principais.length) html += '<p style="margin-top:10px"><b>Erros principais:</b> ' + d.erros_principais.map(esc).join('; ') + '</p>';
     if (d.elogios && d.elogios.length) html += '<p><b>O que foi bom:</b> ' + d.elogios.map(esc).join('; ') + '</p>';
-    html += '<p style="font-size:12px;color:#64748b;margin-top:8px">Limite do plano Aluno: ' + d.limite_mensal_plano + ' redações/mês. Custo estimado desta correção: US$ ' + d.custo_estimado_usd + '.</p>';
+    html += '<p style="font-size:12px;color:#64748b;margin-top:8px">Limite do plano Aluno: ' + d.limite_mensal_plano + ' redações/mês.</p>';
     area.innerHTML = html;
   } catch(e) { area.innerHTML = '❌ Erro: ' + esc(e.message); }
 }
