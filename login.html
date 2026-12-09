@@ -19,7 +19,7 @@ input{width:100%;padding:13px;border:2px solid #e2e8f0;border-radius:10px;font-s
 </style></head>
 <body><div class="container"><div class="card">
 <h1>🔐 Entrar</h1>
-<p class="sub">Acesse sua conta do Banco de Provas Brasil.<br>Na beta, o login é opcional — você pode gerar prova sem entrar.</p>
+<p class="sub" id="subLogin">Acesse sua conta do Banco de Provas Brasil.<br>Na beta, o login é opcional — você pode gerar prova sem entrar.</p>
 <form id="formLogin">
 <label>E-mail</label>
 <input type="email" id="email" required placeholder="voce@exemplo.com" autocomplete="email">
@@ -31,6 +31,9 @@ input{width:100%;padding:13px;border:2px solid #e2e8f0;border-radius:10px;font-s
 <div class="links">Ainda não tem conta? <a href="/cadastro">Criar conta grátis</a><br><br><a href="/">← Voltar para a inicial</a></div>
 </div></div>
 <script>
+// BLOQUEIO POS-BETA (v4): depois de 16/12/2026 o login deixa
+// de ser opcional - so entra quem tem cadastro e assinatura ativa.
+(function(){try{fetch('/api/acesso').then(function(r){return r.json();}).then(function(d){if(!d.beta_ativa){var el=document.getElementById('subLogin');if(el)el.innerHTML='Acesse sua conta do Banco de Provas Brasil.<br>A partir de 17/12/2026, só entra quem tem cadastro e assinatura ativa.';}}).catch(function(){});}catch(e){}})();
 function mostrar(id, msg){ const el = document.getElementById(id); el.style.display = 'block'; el.textContent = msg; }
 document.getElementById('formLogin').addEventListener('submit', async function(e){
   e.preventDefault();

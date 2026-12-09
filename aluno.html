@@ -70,6 +70,11 @@ footer a{color:#facc15;text-decoration:none;font-weight:bold}
 </div></div>
 
 <script>
+// BLOQUEIO POS-BETA (v4): depois de 16/12/2026, so entra quem
+// tem login + assinatura ativa. /api/acesso diz para onde ir.
+function bpToken(){return localStorage.getItem('bp_token')||'';}
+function bpUrl(u){var t=bpToken();return t?u+(u.indexOf('?')>=0?'&':'?')+'token='+encodeURIComponent(t):u;}
+(function(){try{fetch('/api/acesso',{headers:{'Authorization':'Bearer '+bpToken()}}).then(function(r){return r.json();}).then(function(d){if(d.redirect){location.href=d.redirect;}}).catch(function(){});}catch(e){}})();
 const ENEM_INFO = {
   dia1: 'Vai gerar <b>90 questões</b> — 45 de Linguagens e Códigos + 45 de Ciências Humanas — <b>+ proposta de Redação</b> com um tema atual e importante para a sociedade (cada prova tem um tema diferente).<br><br>⏳ <b>Leva vários minutos</b>. Não feche a página: o progresso aparece abaixo, área por área.',
   dia2: 'Vai gerar <b>90 questões</b> — 45 de Matemática + 45 de Ciências da Natureza.<br><br>⏳ <b>Leva vários minutos</b>. Não feche a página: o progresso aparece abaixo, área por área.',
@@ -124,7 +129,12 @@ async function gerarENEM(modo){
   document.getElementById('areaProva').innerHTML = '';
   mostrarProgresso('Começando... Gerando as primeiras questões.');
   try {
-    const r = await fetch('/gerar_enem_interativo_stream?modo=' + encodeURIComponent(modo));
+    const r = await fetch(bpUrl('/gerar_enem_interativo_stream?modo=' + encodeURIComponent(modo)));
+    if ((r.headers.get('content-type') || '').includes('application/json')) {
+      const dj = await r.json();
+      if (dj.redirect) { location.href = dj.redirect; return; }
+      throw new Error(dj.erro || 'Não conseguiu gerar.');
+    }
     if (!r.ok || !r.body) throw new Error('stream indisponível');
     const reader = r.body.getReader(); const decoder = new TextDecoder(); let buf = '';
     while (true) {
@@ -147,7 +157,7 @@ async function gerarENEM(modo){
   } catch(e) {
     mostrarProgresso('Progresso indisponível, gerando no modo normal... aguarde.');
     try {
-      const r2 = await fetch('/gerar_enem_interativo?modo=' + encodeURIComponent(modo));
+      const r2 = await fetch(bpUrl('/gerar_enem_interativo?modo=' + encodeURIComponent(modo)));
       const d2 = await r2.json(); esconderProgresso();
       if (d2.questoes) renderProva(d2);
       else document.getElementById('areaProva').innerHTML = '❌ Erro: ' + esc(d2.erro || 'Não conseguiu gerar.');
@@ -164,8 +174,9 @@ async function gerarEnemReal(){
   document.getElementById('areaProva').innerHTML = 'Buscando questões reais do ENEM...';
   try {
     const url = '/gerar_enem_real?quantidade=' + quantidade + '&area=' + encodeURIComponent(area) + '&ano=' + encodeURIComponent(ano);
-    const r = await fetch(url); const d = await r.json();
+    const r = await fetch(bpUrl(url)); const d = await r.json();
     if (d.questoes) renderProva(d);
+    else if (d.redirect) { location.href = d.redirect; }
     else document.getElementById('areaProva').innerHTML = '❌ Erro: ' + esc(d.erro || 'Não conseguiu gerar.');
   } catch(e) { document.getElementById('areaProva').innerHTML = '❌ Erro: ' + esc(e.message); }
   btn.disabled = false; btn.innerText = '🧠 GERAR PROVA PARA RESPONDER';
@@ -183,8 +194,9 @@ async function gerar(){
   document.getElementById('areaProva').innerHTML = 'Gerando...';
   try {
     const url = '/gerar_prova_interativa?materia=' + encodeURIComponent(materia) + '&nivel=' + encodeURIComponent(nivel) + '&tema=' + encodeURIComponent(tema) + '&quantidade=' + quantidade;
-    const r = await fetch(url); const d = await r.json();
-    if (d.questoes) renderProva(d);
+    const r = await fetch(bpUrl(url)); const d = await r.json();
+    if (d.redirect) { location.href = d.redirect; }
+    else if (d.questoes) renderProva(d);
     else document.getElementById('areaProva').innerHTML = '❌ Erro: ' + esc(d.erro || 'Não conseguiu gerar.');
   } catch(e) { document.getElementById('areaProva').innerHTML = '❌ Erro: ' + esc(e.message); }
   btn.disabled = false; btn.innerText = '🧠 GERAR PROVA PARA RESPONDER';
@@ -198,9 +210,11 @@ async function corrigirRedacao(){
   form.append('arquivo', input.files[0]);
   form.append('plano', 'aluno');
   form.append('tema', (provaAtual && provaAtual.tema_redacao) || '');
+  form.append('token', bpToken());
   try {
     const r = await fetch('/corrigir_redacao', {method: 'POST', body: form});
     const d = await r.json();
+    if (d.redirect) { location.href = d.redirect; return; }
     if (d.erro) { area.innerHTML = '❌ Erro: ' + esc(d.erro) + (d.transcricao ? '<br><br><b>Transcrição lida:</b><br>' + esc(d.transcricao) : ''); return; }
     let html = '<h3 style="margin-top:16px">📝 Transcrição (o que foi lido na foto)</h3><p style="white-space:pre-wrap;background:#f8fafc;padding:12px;border-radius:10px">' + esc(d.transcricao) + '</p>';
     html += '<h3 style="margin-top:16px">🎉 Nota ENEM: ' + d.nota + ' de 1000</h3>';

@@ -1,6 +1,92 @@
 
+# Correção de 09/12/2026 — retentativas automáticas (v4, SEM criar v5)
+
+**O problema que o Erick apontou:** quando a IA gerava uma prova com
+subtipos repetidos (ex.: 5 subtipos em 10 questões de Brasil Colônia),
+o site recusava a prova inteira e o usuário tinha de clicar em
+"gerar" de novo. Ninguém quer comprar um produto que falha assim.
+
+**O que causava a recusa:** a validação só trocava as questões que
+passavam do máximo de repetições. Quando a IA vinha com 5 subtipos,
+cada um 2 vezes, nenhuma questão passava do máximo — então nada era
+trocado e a prova era jogada fora inteira, sem tentar completar a
+variedade. Além disso, a reposição aceitava trocar um repetido por
+outro subtipo já usado, o que não aumentava a variedade e fazia a
+tentativa girar em falso.
+
+**O que mudou (só `app.py` e um aviso em `professor.html`):**
+1. **Tentativa automática interna (até 3 vezes):** o servidor tenta
+   sozinho, sem o usuário clicar de novo. A tela mostra "Gerando...
+   tentativa 2 de 3" enquanto isso. Erro seco só depois das 3
+   tentativas falharem — e a mensagem diz que foram 3 tentativas.
+2. **Regeneração parcial:** se faltarem subtipos, o site gera de novo
+   só as questões que faltam (uma por uma, pedindo um subtipo que
+   ainda não apareceu), em vez de jogar a prova inteira fora. E, com
+   poucos subtipos, a troca só é aceita se trouxer um subtipo NOVO.
+3. **Relaxamento progressivo e seguro:** tentativa 1, regra rígida de
+   sempre; tentativa 2, o mínimo de subtipos cai (10 questões: de 10
+   para 6 subtipos diferentes, e 1 repetição a mais); tentativa 3,
+   aceita o melhor resultado gerado, desde que passe no piso de
+   segurança (10 questões: pelo menos 3 subtipos diferentes, no
+   máximo 4 do mesmo; 45 questões: pelo menos 11 subtipos, no máximo
+   8 do mesmo). A conferência do professor avisa quando a variedade
+   foi ajustada automaticamente ("Tentativas automaticas: 3 de 3").
+   **Nunca** entrega prova fora do tema, com menos questões que o
+   pedido, nem com o gabarito todo na mesma letra.
+4. **Regras mantidas:** gabarito A–E equilibrado, no máximo 2
+   respostas seguidas com a mesma letra (conferido de novo depois do
+   relaxamento — se não der para equilibrar, a prova não é
+   entregue), questões restritas à matéria/tema, quantidade
+   incompleta completada sozinha (até 2 tentativas de completar só
+   o que falta) e nunca entregue parcial em silêncio.
+5. **ENEM:** cada área também passa pelas 3 tentativas automáticas.
+   O mínimo total do ENEM afrouxou de 30 para 24 subtipos em 90
+   questões (48 em 180), porque cada área já foi tentada 3 vezes.
+6. **Custo:** cada tentativa extra gasta chamadas à IA. No pior caso
+   (IA que só repete 2 subtipos), uma prova de 10 questões pode
+   gastar ~27 chamadas até desistir. No caso normal, a reposição
+   parcial resolve na 1ª tentativa (6 chamadas no teste).
+
+**Testes (IA simulada, sem chave real) — `teste_retentativas_v4.py`:**
+`python3 teste_retentativas_v4.py` — 6 testes, todos passaram:
+- Caso do Erick: 5 subtipos em 10 questões → prova entregue com 10
+  subtipos, gabarito 2 de cada letra, na tentativa 1 (6 chamadas).
+- IA teimosa (só 2 subtipos): erro só depois de 3 tentativas
+  automáticas, sem entregar prova repetitiva.
+- Relaxamento: IA com 7 subtipos em 10 → tentativa 1 falha, tentativa
+  2 (mínimo 6) entrega a prova, gabarito equilibrado.
+- Quantidade incompleta: IA gera 6 de 10 → completa só as 4 que
+  faltam e entrega 10.
+- Gabarito todo em B → equilibrado para 2 de cada letra, sem tripla.
+- Regras: 10 questões t1=(10,1), t2=(6,2), piso=(3,3); 45 questões
+  piso=(11,8).
+- Também testado por HTTP (`/gerar_prova`, com a 1ª geração repetida):
+  200, prova entregue com 10 subtipos, sem erro.
+- `python3 -m py_compile` em todos os `.py`: OK.
+- **Não testado ao vivo com a OpenAI** — o Erick precisa gerar uma
+  prova de 10 questões depois do deploy e conferir que, se a 1ª
+  tentativa vier repetida, a prova sai mesmo assim.
+
+**Bloqueio pós-beta / família:** NÃO mexido nesta entrega. O portão
+(`DATA_FIM_BETA = 2026-12-16`, `_verificar_acesso_pago`, `/api/acesso`)
+continua exatamente como estava, e o envio dele continua segurado
+para depois de 16/12, como o Erick pediu. Esta entrega é só a
+correção das retentativas.
+
+## Bloqueio pós-beta — 08/12/2026 (noite), sem criar v5
+
+Regra do Erick: **enquanto estiver no teste beta (até 16/12/2026), tudo bem acessar as provas sem login e senha. Depois do dia 16, só acessa quem tiver cadastro e pagar.**
+
+1. **Data de corte:** constante `DATA_FIM_BETA = 2026-12-16` no topo do `app.py` (beta vale até 16/12 inclusive). A partir de **17/12/2026**, gerar prova, responder no site e corrigir por foto exigem **login + assinatura ativa** (plano pago via Pix, em `assinaturas.json`). Para mudar o prazo depois, muda-se só essa constante. **Quem não precisa pagar:** os admins Erick e Bita, e a família cadastrada pelo Erick no painel (`/admin`, lista em `familia.json`) — trabalho paralelo integrado ao mesmo portão (`_acesso_liberado`).
+2. **O que continua livre depois do dia 16:** a página inicial (`/`), `/login`, `/cadastro` e `/planos`.
+3. **O que passa a exigir login + pagamento:** gerar qualquer prova (`/gerar_prova`, `/gerar_aluno`, `/gerar_concurso`, `/gerar_enem`, `/gerar_enem_stream`, `/gerar_enem_real`, `/gerar_prova_interativa`, `/gerar_concurso_interativo`, `/gerar_enem_interativo`, `/gerar_enem_interativo_stream`, `/download_prova`), responder no site (`/entregar_prova`), correção de redação por foto (`/corrigir_redacao`) e correção de prova por foto do professor (`/corrigir_prova_foto`, e as APIs `/api/provas-professor`, `/api/turmas`, `/api/turma/{nome}`).
+4. **Como o bloqueio responde:** sem login, a API devolve erro com `exige_login: true` e `redirect: "/login"`; logado sem assinatura ativa, devolve `exige_assinatura: true` e `redirect: "/planos"`. As telas de Professor, Aluno, Concurso e Corrigir-provas consultam o endpoint novo `GET /api/acesso` ao abrir e redirecionam sozinhas; as chamadas de geração mandam o token do login e, se voltar `redirect`, a tela vai para lá. **Admins (Erick e Bita) e família cadastrada não precisam pagar** — passam pelo portão sem assinatura.
+5. **A inicial mostra o prazo:** o selo continua "Beta grátis até 16/12/2026" durante a beta; depois dessa data, o selo muda sozinho para "Beta encerrada em 16/12/2026 — é preciso ter cadastro e assinar um plano". A página de login também muda o texto: na beta o login é opcional; depois, só entra quem tem cadastro e assinatura ativa.
+6. **Como testar mudando a data (sem esperar o dia 16):** defina a variável de ambiente `BETA_HOJE=AAAA-MM-DD` antes de subir o site (só para teste — sem ela, vale a data de verdade). Ex.: `BETA_HOJE=2026-12-10` → beta, gera sem login; `BETA_HOJE=2026-12-16` → último dia da beta, ainda gera sem login; `BETA_HOJE=2026-12-17` → bloqueado: sem login vai para `/login`, logado sem assinatura vai para `/planos`, logado com assinatura ativa e admin entram. Testes automatizados (26 verificações, em cópia temporária, sem chave real): gerar nas 3 plataformas + ENEM + simulado real, entregar prova, corrigir redação e corrigir prova por foto, `/api/acesso` nos 3 estados, páginas livres (`/`, `/login`, `/cadastro`, `/planos`) e selo/texto dinâmicos.
+
 ## Correção de 08/12/2026 (noite) — sem criar v5
 
+0. **Família com acesso gratuito:** tirando o login do Erick (admin, já gratuito), o Erick libera a família dele para usar sem pagar, mesmo depois que a beta acabar em 16/12/2026. No painel de admin (`/admin`) entrou a lista **"👨‍👩‍👧 Família — acesso gratuito"**: o Erick digita o e-mail do familiar (tem de ser o mesmo e-mail da conta que a pessoa já criou no site) e ela passa a gerar prova, responder no site e corrigir por foto sem assinar plano. A lista fica em `familia.json` e o Erick pode remover quem quiser — aí a pessoa volta a precisar de assinatura. O portão pós-beta agora libera, nesta ordem: admin, família ou assinatura ativa. Endpoints novos: `GET/POST /api/admin/familia` e `DELETE /api/admin/familia/{email}` (só admin); `/api/acesso` e `/api/assinatura` passam a informar `familia` e `acesso_gratuito`.
 1. **ENEM 1º Dia voltava a falhar, agora em Ciências Humanas:** o site recusou uma área com 19 subtipos em 45 questões porque o mínimo era 20. O mínimo para áreas de 45 questões baixou para **15 subtipos diferentes** (no máximo 6 do mesmo subtipo), e para 90 questões no total baixou para **30 subtipos**. Provas pequenas (até 12 questões) continuam com a regra rígida: 1 subtipo por questão.
 2. **Tela do aluno não fala mais de créditos:** removido de todas as telas o texto sobre gastar créditos da OpenAI, custo da IA e lotes. O aviso do ENEM completo agora só diz que leva vários minutos e para não fechar a página. O painel de admin mantém apenas a instrução de onde configurar a chave (não é tela do cliente).
 
@@ -368,8 +454,12 @@ partir de agora o site já tem cadastro, login e painel de admin.
 - **Login** (`/login`): e-mail e senha. A sessão dura 30 dias e é um
   token assinado com HMAC (segredo `SECRET_KEY`); o token fica no
   navegador do usuário, não no servidor.
-- **O login é OPCIONAL na beta:** sem login, o site funciona como
+- **O login é OPCIONAL na beta (até 16/12/2026):** sem login, o site funciona como
   antes — gera prova, responde no site, vê o resultado na hora.
+  **Depois da beta (a partir de 17/12/2026), login + assinatura ativa passam a ser
+  obrigatórios** (ver `DATA_FIM_BETA` no `app.py`): sem login, o site manda para
+  `/login`; logado sem assinatura ativa, manda para `/planos`. Admins (Erick e Bita)
+  não precisam pagar.
   Com login, o resultado fica salvo no **histórico da conta**
   (`/historico`): cada prova entregue aparece com acertos e nota,
   para acompanhar a evolução. O Raio-X continua aparecendo na hora

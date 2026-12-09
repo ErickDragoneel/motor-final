@@ -65,7 +65,7 @@
     <div id="logo-texto" class="logo-texto" style="display:none">BANCO DE<br><span>PROVAS BRASIL</span></div>
   </div>
   <div class="selo">3 plataformas em 1 site</div><br>
-  <div class="selo-beta">Beta grátis até 16/12/2026 &bull; Lançamento em fevereiro/2027</div>
+  <div class="selo-beta" id="selo-beta">Beta grátis até 16/12/2026 &bull; Lançamento em fevereiro/2027</div>
   <div id="barra-login" style="margin-top:14px;font-size:14px">
     <a href="/login" style="color:#2563eb;font-weight:700">Entrar</a> &nbsp;·&nbsp;
     <a href="/cadastro" style="color:#2563eb;font-weight:700">Criar conta grátis</a>
@@ -81,6 +81,20 @@
           '<a href="/historico" style="color:#2563eb;font-weight:700">Meu histórico</a>' +
           (u.papel === 'admin' ? ' &nbsp;·&nbsp; <a href="/admin" style="color:#2563eb;font-weight:700">Painel do admin</a>' : '') +
           ' &nbsp;·&nbsp; <a href="#" onclick="localStorage.removeItem(\'bp_token\');localStorage.removeItem(\'bp_usuario\');location.reload();return false;" style="color:#64748b">Sair</a>';
+      } catch(e) {}
+    })();
+    // BLOQUEIO POS-BETA (v4): depois de 16/12/2026 o selo mostra
+    // que e preciso ter cadastro e assinar um plano.
+    (function(){
+      try {
+        fetch('/api/acesso').then(function(r){ return r.json(); }).then(function(d){
+          if (!d.beta_ativa) {
+            var selo = document.getElementById('selo-beta');
+            if (selo) selo.textContent = 'Beta encerrada em 16/12/2026 — é preciso ter cadastro e assinar um plano';
+            var mini = document.querySelector('.hero .mini');
+            if (mini) mini.textContent = 'Acesso com cadastro e assinatura ativa';
+          }
+        }).catch(function(){});
       } catch(e) {}
     })();
   </script>

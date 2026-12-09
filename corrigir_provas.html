@@ -123,6 +123,8 @@ summary{cursor:pointer;font-weight:800;font-size:14px}
 
 <script>
 function token(){ return localStorage.getItem('bp_token') || ''; }
+// BLOQUEIO POS-BETA (v4): depois de 16/12/2026, so entra quem tem login + assinatura ativa.
+(function(){try{fetch('/api/acesso',{headers:{'Authorization':'Bearer '+token()}}).then(function(r){return r.json();}).then(function(d){if(d.redirect){location.href=d.redirect;}}).catch(function(){});}catch(e){}})();
 function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
 async function carregarProvas(){

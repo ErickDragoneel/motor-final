@@ -47,6 +47,15 @@ input{width:100%;padding:11px;border:2px solid #e2e8f0;border-radius:8px;font-si
 </table>
 <p style="font-size:13px;color:#64748b;margin-top:8px">Se a chave não estiver configurada, a IA não corrige e a redação fica pendente — configure a OPENAI_API_KEY no Render, em Environment.</p></div>
 
+<div class="card"><h3>👨‍👩‍👧 Família — acesso gratuito</h3>
+<p style="font-size:13px;color:#64748b;margin-top:6px">Quem estiver nesta lista usa o site de graça, sem precisar pagar, mesmo depois que a beta acabar em 16/12/2026. A pessoa precisa já ter conta no site: o e-mail da lista tem de ser o mesmo e-mail da conta dela. O seu login (Erick) já é gratuito por ser admin.</p>
+<label for="famEmail">E-mail do familiar</label>
+<input id="famEmail" type="email" placeholder="ex.: mae@exemplo.com">
+<label for="famNome">Nome (opcional)</label>
+<input id="famNome" type="text" placeholder="ex.: Mãe">
+<button class="btn" onclick="adicionarFamiliar()">Adicionar à família</button>
+<div id="listaFamilia" style="margin-top:12px"></div></div>
+
 <div class="card"><h3>📝 Redações pendentes de correção</h3>
 <p style="font-size:13px;color:#64748b;margin-top:6px">Quando um aluno logado entrega uma prova com redação, ela entra aqui. A correção é da IA: a redação só é corrigida quando o aluno envia a foto da folha. Se ficar pendente, é porque a IA ainda não corrigiu — sem chave configurada, erro na correção ou limite atingido. Não há corretor humano para pegar a fila.</p>
 <div id="listaRedacoes"></div></div>
@@ -55,6 +64,30 @@ input{width:100%;padding:11px;border:2px solid #e2e8f0;border-radius:8px;font-si
 function token(){ return localStorage.getItem('bp_token') || ''; }
 function sair(){ localStorage.removeItem('bp_token'); localStorage.removeItem('bp_usuario'); window.location.href = '/login'; }
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+async function adicionarFamiliar(){
+  const email = document.getElementById('famEmail').value.trim();
+  const nome = document.getElementById('famNome').value.trim();
+  if (!email) { alert('Digite o e-mail do familiar.'); return; }
+  const r = await fetch('/api/admin/familia', {method: 'POST', headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token()}, body: JSON.stringify({email: email, nome: nome})});
+  const d = await r.json();
+  if (d.erro) { alert(d.erro); return; }
+  document.getElementById('famEmail').value = '';
+  document.getElementById('famNome').value = '';
+  mostrarFamilia(d.familia);
+}
+async function removerFamiliar(email){
+  if (!confirm('Tirar ' + email + ' da lista da família? A partir daí, essa pessoa volta a precisar de assinatura.')) { return; }
+  const r = await fetch('/api/admin/familia/' + encodeURIComponent(email), {method: 'DELETE', headers: {'Authorization': 'Bearer ' + token()}});
+  const d = await r.json();
+  if (d.erro) { alert(d.erro); return; }
+  mostrarFamilia(d.familia);
+}
+function mostrarFamilia(familia){
+  const lf = document.getElementById('listaFamilia');
+  lf.innerHTML = (familia && familia.length) ? '<table><tr><th>Nome</th><th>E-mail</th><th>Desde</th><th></th></tr>' +
+    familia.map(function(x){ return '<tr><td>' + esc(x.nome || '—') + '</td><td>' + esc(x.email) + '</td><td>' + esc(x.adicionado_em || '') + '</td><td><button onclick="removerFamiliar(\'' + esc(x.email) + '\')">Remover</button></td></tr>'; }).join('') + '</table>'
+    : '<p class="vazio">Ninguém da família cadastrado ainda — adicione o e-mail de quem você quer liberar.</p>';
+}
 async function carregar(){
   const u = JSON.parse(localStorage.getItem('bp_usuario') || 'null');
   if (!u) { window.location.href = '/login'; return; }
@@ -72,6 +105,7 @@ async function carregar(){
   document.getElementById('iaLimiteDia').textContent = d.corretor_ia.limite_diario_sem_login + ' por dia';
   document.getElementById('iaCorrigidasMes').textContent = d.corretor_ia.corrigidas_mes + ' redações';
   document.getElementById('iaChave').textContent = d.corretor_ia.chave_configurada ? 'Sim — IA pronta para corrigir' : 'Não — configure a OPENAI_API_KEY no Render';
+  mostrarFamilia(d.familia);
   const lr = document.getElementById('listaRedacoes');
   lr.innerHTML = d.redacoes.length ? '<table><tr><th>Aluno</th><th>Tema</th><th>Prova</th><th>Data</th><th>Motivo</th></tr>' +
     d.redacoes.map(function(x){ return '<tr><td>' + esc(x.nome) + '</td><td>' + esc(x.tema) + '</td><td>' + esc(x.titulo_prova) + '</td><td>' + esc(x.data) + '</td><td>' + esc(x.motivo || 'Aguardando a IA corrigir (foto da redação ainda não enviada).') + '</td></tr>'; }).join('') + '</table>'

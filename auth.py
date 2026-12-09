@@ -55,6 +55,7 @@ ARQ_USUARIOS = BASE_DIR / "usuarios.json"
 ARQ_HISTORICO = BASE_DIR / "historico.json"
 ARQ_REDACOES = BASE_DIR / "redacoes.json"
 ARQ_REDACOES_CORRIGIDAS = BASE_DIR / "redacoes_corrigidas.json"
+ARQ_FAMILIA = BASE_DIR / "familia.json"
 # corretores.json (versao anterior, lista de corretores humanos)
 # nao e mais usado: o corretor e uma IA, nao ha contratacao humana.
 
@@ -361,3 +362,82 @@ def resumo_corretor_ia():
         "provas_objetivas": ("Correcao automatica pelo gabarito, "
                              "sem custo extra."),
     }
+
+
+# ------------------------------------------------------------------ familia
+# FAMILIA - ACESSO GRATUITO (v4, 08/12/2026, SEM criar v5):
+# Tirando o login do Erick (admin, que ja e gratuito), o Erick
+# libera a familia dele para usar sem precisar pagar, mesmo depois
+# que a beta acabar em 16/12/2026. O admin cadastra o e-mail da
+# pessoa no painel (/admin) e ela passa a ter acesso completo sem
+# assinar plano: gerar prova, responder no site e corrigir por
+# foto. A lista fica em familia.json (JSON local, como o
+# historico.json). Nao e plano pago nem assinatura: e um extra,
+# separado dos planos, e o admin pode remover quem quiser.
+def listar_familia():
+    """Lista de familiares com acesso gratuito (e-mail + nome)."""
+    return _carregar_json(ARQ_FAMILIA, [])
+
+
+def _salvar_familia(familia):
+    _salvar_json(ARQ_FAMILIA, familia)
+
+
+def eh_familia(email):
+    """True quando o e-mail esta na lista da familia."""
+    email = (email or "").strip().lower()
+    if not email:
+        return False
+    return any(f.get("email", "").lower() == email
+               for f in listar_familia())
+
+
+def eh_familia_por_id(user_id):
+    """True quando a conta (pelo id) esta na lista da familia."""
+    usuario = buscar_por_id(user_id)
+    if not usuario:
+        return False
+    return eh_familia(usuario.get("email", ""))
+
+
+def tem_acesso_gratuito(usuario):
+    """True quando o usuario nao precisa pagar: admin (Erick e
+    Bita) ou familia cadastrada pelo Erick no painel."""
+    if not usuario:
+        return False
+    if usuario.get("papel") == "admin":
+        return True
+    return eh_familia(usuario.get("email", ""))
+
+
+def adicionar_familia(email, nome=""):
+    """Cadastra um familiar com acesso gratuito. Devolve
+    (registro, erro). O erro e uma mensagem em portugues ou None.
+    A pessoa precisa ja ter conta no site (cadastro normal): o
+    e-mail da lista tem de ser o mesmo e-mail da conta dela."""
+    email = (email or "").strip().lower()
+    if "@" not in email or "." not in email.split("@")[-1]:
+        return None, "Informe um e-mail valido."
+    if eh_familia(email):
+        return None, "Esse e-mail ja esta na lista da familia."
+    registro = {
+        "email": email,
+        "nome": (nome or "").strip(),
+        "adicionado_em": time.strftime("%Y-%m-%d %H:%M"),
+    }
+    familia = listar_familia()
+    familia.append(registro)
+    _salvar_familia(familia)
+    return registro, None
+
+
+def remover_familia(email):
+    """Tira um e-mail da lista da familia. Devolve True quando
+    removeu alguem, False quando o e-mail nao estava na lista."""
+    email = (email or "").strip().lower()
+    familia = listar_familia()
+    nova = [f for f in familia if f.get("email", "").lower() != email]
+    if len(nova) == len(familia):
+        return False
+    _salvar_familia(nova)
+    return True

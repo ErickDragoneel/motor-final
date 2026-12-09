@@ -53,6 +53,13 @@ Versao v4 (dez/2026) - prova interativa no site:
   for confirmado, o acesso continua bloqueado. A chave vem so de
   MERCADO_PAGO_ACCESS_TOKEN no ambiente. O Erick vende como pessoa
   fisica (CPF), sem CNPJ por enquanto.
+- BLOQUEIO POS-BETA (atualizacao da v4, 08/12/2026, SEM criar v5):
+  beta gratuita ate 16/12/2026 (DATA_FIM_BETA). A partir de
+  17/12/2026, gerar prova, responder no site e corrigir por foto
+  exigem LOGIN + ASSINATURA ATIVA (plano pago via Pix). A inicial,
+  /login, /cadastro e /planos continuam livres. Admins (Erick e
+  Bita) nao precisam pagar. O endpoint /api/acesso diz a tela se
+  a beta ainda esta ativa e para onde redirecionar.
 - CORRECAO da v4 (08/12/2026, SEM criar v5): a regra de cobertura
   da v2 exigia 1 subtipo diferente por questao e no maximo 2
   repeticoes, o que e impossivel numa area de 45 questoes do ENEM
@@ -96,6 +103,7 @@ Versao v2 (dez/2026) - corrige o bug de cobertura e gabarito:
   Nunca escreva a chave neste arquivo.
 """
 import base64
+from datetime import date as _date
 import os
 import re
 import random
@@ -136,6 +144,80 @@ load_dotenv(override=True)
 
 MAX_QUESTOES = 60
 TAMANHO_LOTE = 10
+
+# --- BLOQUEIO POS-BETA (v4, 08/12/2026) ---
+# Beta gratuita ate 16/12/2026 INCLUSIVE. A partir de 17/12/2026,
+# gerar prova (Professor, Aluno e Concurso, incluindo ENEM completo
+# e simulado com questoes reais), responder no site, corrigir
+# redacao por foto e corrigir prova por foto exigem LOGIN +
+# ASSINATURA ATIVA (plano pago via Pix, em assinaturas.json).
+# A inicial, /login, /cadastro e /planos continuam livres.
+# Para mudar o prazo, mude so esta constante. Admins (Erick e
+# Bita) e a familia cadastrada pelo Erick no painel (familia.json)
+# nao precisam de assinatura (ver _acesso_liberado).
+DATA_FIM_BETA = _date(2026, 12, 16)
+
+
+def _data_de_hoje():
+    """Data de hoje. So para TESTE: BETA_HOJE=AAAA-MM-DD simula
+    outra data (ex.: BETA_HOJE=2026-12-17 testa o bloqueio sem
+    esperar o dia 16). Sem essa variavel, vale a data de verdade."""
+    teste = os.getenv("BETA_HOJE", "").strip()
+    if teste:
+        try:
+            return _date.fromisoformat(teste)
+        except ValueError:
+            pass
+    return _date.today()
+
+
+def _beta_ativa(hoje=None):
+    """True enquanto a beta gratuita esta valendo (ate 16/12/2026)."""
+    return (_data_de_hoje() if hoje is None else hoje) <= DATA_FIM_BETA
+
+
+def _acesso_liberado(usuario):
+    """True quando o usuario nao precisa pagar: admin (Erick e
+    Bita), familia cadastrada pelo Erick no painel (/admin, lista
+    em familia.json) ou assinatura ativa (plano pago via Pix).
+    Usado por todos os portoes pos-beta, para nao repetir a regra
+    em cada rota."""
+    if not usuario:
+        return False
+    if auth_mod.tem_acesso_gratuito(usuario):
+        return True
+    return pag_mod.assinatura_ativa(usuario["id"])
+
+
+def _verificar_acesso_pago(request, token_extra=""):
+    """Portao pos-beta. Devolve (usuario, erro). Erro e None quando
+    pode entrar. Na beta, entra todo mundo (com ou sem login). Depois
+    da beta: sem login -> erro com exige_login e redirect /login;
+    logado sem assinatura ativa e sem acesso gratuito (admin ou
+    familia) -> erro com exige_assinatura e redirect /planos.
+    Admins e familia passam sem assinatura."""
+    usuario = _usuario_do_token(request)
+    if not usuario and token_extra:
+        usuario = auth_mod.verificar_token(token_extra.strip())
+    if _beta_ativa():
+        return usuario, None
+    if not usuario:
+        return None, {
+            "erro": ("A beta gratuita terminou em 16/12/2026. "
+                     "Faca login para continuar usando o Banco de Provas."),
+            "exige_login": True,
+            "redirect": "/login",
+            "fim_beta": "2026-12-16",
+        }
+    if _acesso_liberado(usuario):
+        return usuario, None
+    return usuario, {
+        "erro": ("Sua assinatura nao esta ativa. Assine um plano "
+                 "para continuar gerando provas."),
+        "exige_assinatura": True,
+        "redirect": "/planos",
+        "fim_beta": "2026-12-16",
+    }
 LETRAS = ["A", "B", "C", "D", "E"]
 
 # Subtipos conhecidos para os temas mais pedidos. A IA recebe esta lista
@@ -576,7 +658,10 @@ a{display:inline-block;background:#2563eb;color:#fff;text-decoration:none;font-w
 
 
 @app.get("/download_prova")
-def download_prova():
+def download_prova(request: Request, token: str = ""):
+    _usuario, erro = _verificar_acesso_pago(request, token)
+    if erro:
+        return erro
     caminho = BASE_DIR / "prova_final.txt"
     if caminho.exists():
         return FileResponse(caminho, filename="PROVA_PRONTA_EDITAR.txt")
@@ -999,6 +1084,54 @@ def _regras_cobertura(quantidade):
     return 30, 6
 
 
+def _regras_cobertura_relaxada(quantidade, tentativa):
+    """Minimo de subtipos e maximo de repeticoes por tentativa.
+
+    Correcao de 09/12/2026 (v4, sem criar v5): antes, a prova era
+    recusada inteira na primeira vez que a IA repetia subtipos demais
+    e o usuario tinha de clicar em "gerar" de novo. Agora o servidor
+    tenta sozinho ate 3 vezes, afrouxando um pouco a cada tentativa:
+    - tentativa 1: regra rigida de sempre (_regras_cobertura);
+    - tentativa 2: minimo de subtipos cai (ex.: 10 questoes: de 10
+      para 6 subtipos diferentes) e aceita 1 repeticao a mais;
+    - tentativa 3: aceita o melhor resultado gerado, desde que passe
+      no piso de seguranca (_piso_aceitacao_melhor) e o gabarito
+      possa ser equilibrado. Nunca entrega prova fora do tema nem
+      com o gabarito todo na mesma letra.
+    """
+    distintos_min, max_rep = _regras_cobertura(quantidade)
+    if tentativa <= 1:
+        return distintos_min, max_rep
+    if tentativa == 2:
+        if quantidade <= 12:
+            distintos_min = max(3, (quantidade * 3) // 5)
+        elif quantidade <= 30:
+            distintos_min = max(3, (quantidade * 2) // 5)
+        elif quantidade <= 45:
+            distintos_min = 12
+        elif quantidade <= 60:
+            distintos_min = 20
+        else:
+            distintos_min = 24
+        return distintos_min, max_rep + 1
+    # Tentativa 3: o piso de aceitacao e decidido por
+    # _piso_aceitacao_melhor; aqui devolve-se o mesmo minimo da
+    # tentativa 2, para o _gerar_blocos nao desistir antes da hora.
+    return _regras_cobertura_relaxada(quantidade, 2)
+
+
+def _piso_aceitacao_melhor(quantidade):
+    """Piso minimo para aceitar o melhor resultado na 3a tentativa.
+
+    Devolve (distintos_min, max_rep). Abaixo disso a prova NAO e
+    entregue nem na 3a tentativa: e pouco variada demais para vender.
+    Ex.: 10 questoes precisam de pelo menos 3 subtipos diferentes
+    e no maximo 4 questoes do mesmo subtipo; 45 questoes, pelo
+    menos 11 subtipos e no maximo 8 do mesmo.
+    """
+    return max(3, quantidade // 4), _regras_cobertura(quantidade)[1] + 2
+
+
 def _avaliar_cobertura(blocos, quantidade, tema):
     """Quantos subtipos diferentes a prova cobre e quantas repeticoes."""
     subtipos = [b.get("subtipo") for b in blocos if b.get("subtipo")]
@@ -1044,8 +1177,16 @@ def _gerar_lote(client, materia, nivel, tema, inicio, fim, adaptada,
     return validos
 
 
+# Ultima geracao aceita com a variedade relaxada da 3a tentativa?
+# (ver _gerar_blocos: o retorno continua sendo a tupla de 3 valores
+# de sempre, e este sinalizador diz a _gerar_prova_completa se deve
+# avisar o professor na conferencia.)
+_ULTIMA_GERACAO_RELAXADA = False
+
+
 def _gerar_blocos(client, materia, nivel, tema, quantidade, adaptada,
-                  subtipos_lista=None, on_progress=None, perfil_banca=None):
+                  subtipos_lista=None, on_progress=None, perfil_banca=None,
+                  tentativa=1):
     """Gera os blocos de questoes em lotes de 10 e valida tudo.
 
     Devolve (blocos, contagem_gabarito, subtipos_unicos). Nunca devolve
@@ -1053,7 +1194,17 @@ def _gerar_blocos(client, materia, nivel, tema, quantidade, adaptada,
     subtipo, tenta completar/substituir; se ainda assim nao cobrir o
     suficiente, levanta RuntimeError claro. `on_progress(feitas, total, mensagem)`
     e chamado apos cada lote, para a tela mostrar o progresso.
+    `tentativa` (1 a 3) afrouxa a regra de cobertura a cada vez
+    (ver _regras_cobertura_relaxada). Quem chama esta funcao direto
+    deve usar _gerar_blocos_com_retentativas, que tenta ate 3 vezes
+    sozinho; esta funcao sozinha e UMA tentativa. Quando levanta
+    RuntimeError por cobertura, a excecao carrega `melhor_blocos`
+    com a melhor prova gerada ate ali, para o retentador decidir se
+    aceita o melhor resultado na 3a tentativa.
     """
+    if on_progress:
+        on_progress(0, quantidade,
+                    f"Gerando... tentativa {tentativa} de 3")
     coletados = []
     subtipos_usados = []
     inicio = 1
@@ -1083,7 +1234,11 @@ def _gerar_blocos(client, materia, nivel, tema, quantidade, adaptada,
                         f"Geradas {len(coletados)} de {quantidade} questoes")
         inicio = fim + 1
 
-    if len(coletados) < quantidade:
+    # Se faltar questao, completa so o que falta (regeneracao
+    # parcial, nao a prova inteira) — ate 2 tentativas de completar.
+    for _completar in range(2):
+        if len(coletados) >= quantidade:
+            break
         faltam = quantidade - len(coletados)
         inicio = len(coletados) + 1
         fim = inicio + faltam - 1
@@ -1103,11 +1258,13 @@ def _gerar_blocos(client, materia, nivel, tema, quantidade, adaptada,
                         f"Geradas {len(coletados)} de {quantidade} questoes")
 
     if len(coletados) < quantidade:
-        raise RuntimeError(
+        erro = RuntimeError(
             f"A IA gerou apenas {len(coletados)} de {quantidade} questoes "
             f"de {materia}. Nenhuma prova parcial foi entregue. "
-            "Tente novamente, com um tema mais especifico ou menos questoes."
+            f"(tentativa {tentativa} de 3)"
         )
+        erro.melhor_blocos = list(coletados)
+        raise erro
     coletados = coletados[:quantidade]
 
     # --- Cobertura por tamanho da prova (correcao da v4, 08/12/2026) ---
@@ -1118,10 +1275,18 @@ def _gerar_blocos(client, materia, nivel, tema, quantidade, adaptada,
     # 45 questoes aceitam min. 15 subtipos e max. 6 repeticoes.
     conhecidos = subtipos_lista or _subtipos_conhecidos_para_tema(tema)
     if conhecidos:
-        distintos_min, max_rep = _regras_cobertura(quantidade)
+        distintos_min, max_rep = _regras_cobertura_relaxada(
+            quantidade, tentativa)
     else:
-        distintos_min = max(1, (quantidade * 4 + 4) // 5)
-        _, max_rep = _regras_cobertura(quantidade)
+        # Sem lista de subtipos conhecidos, o minimo e proporcional
+        # ao tamanho e tambem afrouxa a cada tentativa.
+        base = max(1, (quantidade * 4 + 4) // 5)
+        if tentativa == 2:
+            base = max(1, (quantidade * 3) // 5)
+        elif tentativa >= 3:
+            base = max(1, (quantidade * 3) // 5)
+        distintos_min = base
+        _, max_rep = _regras_cobertura_relaxada(quantidade, tentativa)
     distintos, rep, unicos = _avaliar_cobertura(coletados, quantidade, tema)
 
     def _trocar_repetidas():
@@ -1138,7 +1303,18 @@ def _gerar_blocos(client, materia, nivel, tema, quantidade, adaptada,
             if not sub:
                 continue
             vistos[sub] = vistos.get(sub, 0) + 1
-            if vistos[sub] > max_rep:
+            # Troca a questao se ela passou do maximo de repeticoes
+            # OU se a prova ainda tem poucos subtipos diferentes e
+            # esta questao e uma copia de um subtipo ja usado
+            # (regeneracao parcial: so as que faltam, nao a prova
+            # inteira). E isso que faltava antes: quando a IA vinha
+            # com 5 subtipos em 10 questoes, cada um 2 vezes, nenhuma
+            # questao passava do maximo e nada era trocado — a prova
+            # era recusada inteira sem tentar completar a variedade.
+            precisa_trocar = vistos[sub] > max_rep or (
+                _d < distintos_min and vistos[sub] > 1
+            )
+            if precisa_trocar:
                 faltantes = (
                     [s for s in conhecidos if s not in _u]
                     if conhecidos else None
@@ -1153,12 +1329,24 @@ def _gerar_blocos(client, materia, nivel, tema, quantidade, adaptada,
                 )
                 if reposicao:
                     novo = reposicao[0]
-                    # Aceita a troca se ela trouxer um subtipo novo ou
-                    # se ela baixar a repeticao do subtipo trocado.
-                    if novo.get("subtipo") and (
-                        novo["subtipo"] not in _u
-                        or novo["subtipo"] != sub
-                    ):
+                    # Quando o que falta e VARIEDADE (poucos subtipos
+                    # diferentes), so aceita a troca se ela trouxer um
+                    # subtipo NOVO — trocar um repetido por outro
+                    # subtipo ja usado nao aumenta a variedade e era
+                    # o que fazia a reposicao girar em falso. Quando
+                    # o problema e so repeticao demais, aceita tambem
+                    # um subtipo ja usado, desde que seja diferente
+                    # do que esta sendo trocado (baixa a repeticao).
+                    if _d < distintos_min:
+                        aceita = bool(
+                            novo.get("subtipo")
+                            and novo["subtipo"] not in _u)
+                    else:
+                        aceita = bool(novo.get("subtipo") and (
+                            novo["subtipo"] not in _u
+                            or novo["subtipo"] != sub
+                        ))
+                    if aceita:
                         coletados[idx] = novo
                         trocou = True
                         if novo["subtipo"] not in _u:
@@ -1185,28 +1373,147 @@ def _gerar_blocos(client, materia, nivel, tema, quantidade, adaptada,
             )
     distintos, rep, unicos = _avaliar_cobertura(coletados, quantidade, tema)
 
-    # --- Cobertura minima: se nao cobrir, erro claro, nao prova repetida ---
+    # --- Cobertura minima: so desiste depois das 3 tentativas ---
+    # Antes, a prova era recusada aqui, na primeira falha, e o
+    # usuario tinha de clicar em "gerar" de novo. Agora quem chama
+    # e _gerar_blocos_com_retentativas (3 tentativas sozinho); esta
+    # funcao so levanta o erro, com a melhor prova ate ali anexada
+    # (erro.melhor_blocos), para o retentador decidir.
+    # Na 3a tentativa, aceita-se o melhor resultado, desde que passe
+    # no piso de seguranca: variedade minima e gabarito equilibrado
+    # (o _equilibrar_gabarito, logo abaixo, garante no maximo 2
+    # respostas seguidas com a mesma letra). Nunca se entrega prova
+    # fora do tema — as questoes geradas aqui ja passaram pelo
+    # filtro de tema do prompt — nem com o gabarito todo igual.
+    variedade_relaxada = False
     if distintos < distintos_min or rep > max_rep:
-        raise RuntimeError(
-            f"A IA nao conseguiu cobrir o tema com variedade suficiente: "
-            f"foram {distintos} subtipo(s) diferente(s) em {quantidade} "
-            f"questoes de {materia} ({tema or 'sem tema'}), "
-            f"com ate {rep} questao(oes) do mesmo subtipo. "
-            f"Para uma prova de {quantidade} questoes, o minimo e "
-            f"{distintos_min} subtipo(s) diferente(s) e no maximo "
-            f"{max_rep} questao(oes) do mesmo subtipo. "
-            f"Subtipos que apareceram: {', '.join(unicos) if unicos else 'nenhum identificado'}. "
-            "Nenhuma prova repetitiva foi entregue. "
-            "Tente gerar novamente - a cada tentativa a IA varia os "
-            "subtipos e costuma cobrir mais."
-        )
+        piso_distintos, piso_rep = _piso_aceitacao_melhor(quantidade)
+        if (tentativa >= 3 and len(coletados) >= quantidade
+                and distintos >= piso_distintos and rep <= piso_rep):
+            variedade_relaxada = True
+        else:
+            erro = RuntimeError(
+                f"A IA nao conseguiu cobrir o tema com variedade suficiente "
+                f"na tentativa {tentativa} de 3: "
+                f"foram {distintos} subtipo(s) diferente(s) em {quantidade} "
+                f"questoes de {materia} ({tema or 'sem tema'}), "
+                f"com ate {rep} questao(oes) do mesmo subtipo. "
+                f"Para uma prova de {quantidade} questoes, o minimo nesta "
+                f"tentativa era {distintos_min} subtipo(s) diferente(s) "
+                f"e no maximo {max_rep} questao(oes) do mesmo subtipo. "
+                f"Subtipos que apareceram: {', '.join(unicos) if unicos else 'nenhum identificado'}. "
+                "Nenhuma prova repetitiva foi entregue."
+            )
+            erro.melhor_blocos = list(coletados)
+            raise erro
 
     coletados = _equilibrar_gabarito(coletados)
+    # O gabarito equilibrado nunca pode ter 3 seguidas iguais: se,
+    # mesmo depois do equilibrador, houver tripla, nao entrega.
+    _letras = [b["gabarito"] for b in coletados]
+    if any(_letras[i - 2] == _letras[i - 1] == _letras[i]
+           for i in range(2, len(_letras))):
+        erro = RuntimeError(
+            "A IA gerou uma prova cujo gabarito nao pode ser equilibrado "
+            f"(tentativa {tentativa} de 3). Nenhuma prova foi entregue."
+        )
+        erro.melhor_blocos = list(coletados)
+        raise erro
     contagem = _contagem_gabarito(coletados)
     _distintos, _rep, subtipos_unicos = _avaliar_cobertura(
         coletados, quantidade, tema
     )
+    # Comunica ao retentador / a _gerar_prova_completa se a variedade
+    # foi aceita com o piso relaxado da 3a tentativa (o retorno desta
+    # funcao continua sendo a tupla de 3 valores de sempre).
+    global _ULTIMA_GERACAO_RELAXADA
+    _ULTIMA_GERACAO_RELAXADA = variedade_relaxada
     return coletados, contagem, subtipos_unicos
+
+
+def _gerar_blocos_com_retentativas(client, materia, nivel, tema,
+                                   quantidade, adaptada, subtipos_lista=None,
+                                   on_progress=None, perfil_banca=None):
+    """Tenta gerar a prova ate 3 vezes, SOZINHO, sem o usuario clicar
+    de novo. Correcao de 09/12/2026 (v4, sem criar v5).
+
+    - Tentativa 1: regra rigida de cobertura.
+    - Tentativa 2: minimo de subtipos afrouxado (ex.: 10 questoes:
+      de 10 para 6 subtipos diferentes).
+    - Tentativa 3: aceita o melhor resultado gerado, desde que passe
+      no piso de seguranca (pelo menos 3 subtipos em 10 questoes,
+      gabarito equilibrado, no maximo 2 seguidas iguais, questoes
+      no tema). A tela mostra "Gerando... tentativa 2 de 3" e
+      "tentativa 3 de 3" enquanto isso, nunca um erro seco na
+      primeira falha.
+    Devolve (blocos, contagem_gabarito, subtipos_unicos, info), onde
+    info = {"tentativas": N, "variedade_relaxada": bool}. So levanta
+    RuntimeError depois das 3 tentativas falharem — e a mensagem diz
+    isso, com o que a IA conseguiu e o que tentar (tema mais
+    especifico ou menos questoes). Prova com menos questoes que o
+    pedido nunca e entregue: quantidade incompleta e falha, nao
+    entrega parcial.
+    """
+    melhor_blocos = None
+    melhor_pontos = -1
+    ultimo_erro = None
+    for tentativa in (1, 2, 3):
+        if on_progress:
+            on_progress(0, quantidade,
+                        f"Gerando... tentativa {tentativa} de 3")
+        try:
+            blocos, contagem, subtipos = _gerar_blocos(
+                client, materia, nivel, tema, quantidade, adaptada,
+                subtipos_lista=subtipos_lista, on_progress=on_progress,
+                perfil_banca=perfil_banca, tentativa=tentativa,
+            )
+            return blocos, contagem, subtipos, {
+                "tentativas": tentativa,
+                "variedade_relaxada": bool(
+                    globals().get("_ULTIMA_GERACAO_RELAXADA", False)),
+            }
+        except RuntimeError as e:
+            ultimo_erro = e
+            candidatos = getattr(e, "melhor_blocos", None) or []
+            if len(candidatos) >= quantidade:
+                distintos, rep, _u = _avaliar_cobertura(
+                    candidatos, quantidade, tema)
+                pontos = distintos * 10 - rep
+                if pontos > melhor_pontos:
+                    melhor_pontos = pontos
+                    melhor_blocos = list(candidatos)
+            if on_progress:
+                on_progress(0, quantidade,
+                            f"Gerando... tentativa {tentativa} de 3 "
+                            "nao cobriu o tema — tentando de novo "
+                            "sozinho, sem voce clicar em nada.")
+    # As 3 tentativas falharam. Aceita o melhor resultado, se ele
+    # passar no piso de seguranca (e o que a 3a tentativa faria);
+    # senao, erro claro dizendo que foram 3 tentativas automaticas.
+    if melhor_blocos is not None:
+        distintos, rep, unicos = _avaliar_cobertura(
+            melhor_blocos, quantidade, tema)
+        piso_distintos, piso_rep = _piso_aceitacao_melhor(quantidade)
+        if distintos >= piso_distintos and rep <= piso_rep:
+            melhor_blocos = _equilibrar_gabarito(melhor_blocos)
+            letras = [b["gabarito"] for b in melhor_blocos]
+            sem_tripla = not any(
+                letras[i - 2] == letras[i - 1] == letras[i]
+                for i in range(2, len(letras)))
+            if sem_tripla:
+                contagem = _contagem_gabarito(melhor_blocos)
+                _d, _r, subtipos = _avaliar_cobertura(
+                    melhor_blocos, quantidade, tema)
+                return melhor_blocos, contagem, subtipos, {
+                    "tentativas": 3, "variedade_relaxada": True}
+    raise RuntimeError(
+        "A IA tentou gerar a prova 3 vezes sozinha e nao conseguiu "
+        "cobrir o tema com variedade suficiente. "
+        f"Na melhor tentativa foram {melhor_blocos and len(set(b.get('subtipo') for b in melhor_blocos if b.get('subtipo'))) or 0} "
+        "subtipo(s) diferente(s). Nenhuma prova foi entregue. "
+        "Tente um tema mais especifico ou menos questoes. "
+        f"(Ultimo erro: {ultimo_erro})"
+    )
 
 
 def _formatar_blocos(blocos, inicio_numero=1):
@@ -1233,10 +1540,11 @@ def _gerar_prova_completa(materia, nivel, tema, quantidade, adaptada,
     nao cobrir o suficiente, levanta erro claro.
     """
     client = _get_client()
-    coletados, contagem, subtipos_unicos = _gerar_blocos(
-        client, materia, nivel, tema, quantidade, adaptada,
-        subtipos_lista=subtipos_lista, perfil_banca=perfil_banca,
-    )
+    coletados, contagem, subtipos_unicos, info = \
+        _gerar_blocos_com_retentativas(
+            client, materia, nivel, tema, quantidade, adaptada,
+            subtipos_lista=subtipos_lista, perfil_banca=perfil_banca,
+        )
     prova_aluno, gabarito_texto = _formatar_blocos(coletados, 1)
     resumo_dif = _resumo_dificuldade(coletados)
     conferencia = (
@@ -1245,7 +1553,11 @@ def _gerar_prova_completa(materia, nivel, tema, quantidade, adaptada,
         + (f"Dificuldade (Facil:Media:Dificil): {resumo_dif}\n" if resumo_dif else "")
         + f"Subtipos cobertos ({len(subtipos_unicos)}): "
         f"{', '.join(subtipos_unicos)}\n"
-        "----------------------------------------\n\n"
+        + (f"Tentativas automaticas: {info['tentativas']} de 3. "
+           "A variedade de subtipos foi ajustada automaticamente "
+           "para entregar a prova no tema, com o gabarito equilibrado.\n"
+           if info.get("variedade_relaxada") else "")
+        + "----------------------------------------\n\n"
     )
     prova_completa = (
         f"{conferencia}{prova_aluno}\n\n"
@@ -1360,14 +1672,17 @@ def _gerar_enem_completo(modo, on_progress=None):
                 )
 
         try:
-            blocos, contagem, subtipos = _gerar_blocos(
-                client, area["materia"], "ENEM", area["tema"], qtd, False,
-                subtipos_lista=area["subtipos"],
-                on_progress=progresso_area,
-            )
+            blocos, contagem, subtipos, _info = \
+                _gerar_blocos_com_retentativas(
+                    client, area["materia"], "ENEM", area["tema"], qtd,
+                    False,
+                    subtipos_lista=area["subtipos"],
+                    on_progress=progresso_area,
+                )
         except Exception as e:
             raise RuntimeError(
                 f"Falha na area {area['titulo']} do ENEM: {e}. "
+                "O site ja tentou 3 vezes sozinho. "
                 "Nenhuma prova incompleta foi entregue - tente gerar "
                 "novamente essa area sozinha."
             ) from e
@@ -1389,25 +1704,27 @@ def _gerar_enem_completo(modo, on_progress=None):
         contagens[area["titulo"]] = contagem
         subtipos_por_area[area["titulo"]] = subtipos
 
-    # Cobertura total do ENEM (correcao da v4, 08/12/2026): numa prova
-    # de 90 questoes, aceitam-se pelo menos 30 subtipos diferentes no
-    # total (60 numa de 180). Cada area ja exige no minimo 15, entao
-    # isso normalmente passa folgado - e so uma rede de seguranca.
+    # Cobertura total do ENEM (correcao da v4, 08/12/2026, afrouxada
+    # em 09/12/2026 junto com as retentativas automaticas): numa
+    # prova de 90 questoes, aceitam-se pelo menos 24 subtipos
+    # diferentes no total (48 numa de 180). Cada area ja foi gerada
+    # com ate 3 tentativas automaticas, entao esta e so uma rede de
+    # seguranca — nao um motivo novo para recusar a prova inteira.
     if total_geral >= 90:
         todos_subtipos = []
         for lista_area in subtipos_por_area.values():
             for sub in lista_area:
                 if sub not in todos_subtipos:
                     todos_subtipos.append(sub)
-        minimo_total = 30 if total_geral <= 90 else 60
+        minimo_total = 24 if total_geral <= 90 else 48
         if len(todos_subtipos) < minimo_total:
             raise RuntimeError(
                 f"A IA nao conseguiu cobrir o ENEM com variedade "
                 f"suficiente: foram {len(todos_subtipos)} subtipo(s) "
                 f"diferente(s) em {total_geral} questoes, e o minimo "
-                f"para essa prova e {minimo_total}. Nenhuma prova "
-                "repetitiva foi entregue. Tente gerar novamente - a "
-                "cada tentativa a IA varia os subtipos."
+                f"para essa prova e {minimo_total}. Cada area ja foi "
+                f"tentada 3 vezes sozinha. Nenhuma prova repetitiva "
+                f"foi entregue."
             )
 
     redacao_texto = ""
@@ -1501,12 +1818,17 @@ def _responder_geracao(materia, nivel, tema, quantidade, adaptada,
 
 @app.get("/gerar_prova")
 def gerar_prova(
+    request: Request,
     materia: str,
     nivel: str = "Médio",
     tema: str = "",
     quantidade: int = 5,
     adaptada: str = "nao",
+    token: str = "",
 ):
+    _usuario, erro = _verificar_acesso_pago(request, token)
+    if erro:
+        return erro
     try:
         if quantidade < 1:
             quantidade = 1
@@ -1519,7 +1841,11 @@ def gerar_prova(
 
 
 @app.get("/gerar_aluno")
-def gerar_aluno(materia: str, quantidade: int = 10, nivel: str = "Médio"):
+def gerar_aluno(request: Request, materia: str, quantidade: int = 10,
+                nivel: str = "Médio", token: str = ""):
+    _usuario, erro = _verificar_acesso_pago(request, token)
+    if erro:
+        return erro
     try:
         if quantidade < 1:
             quantidade = 1
@@ -1532,7 +1858,11 @@ def gerar_aluno(materia: str, quantidade: int = 10, nivel: str = "Médio"):
 
 
 @app.get("/gerar_concurso")
-def gerar_concurso(materia: str, quantidade: int = 20, banca: str = "CESPE"):
+def gerar_concurso(request: Request, materia: str, quantidade: int = 20,
+                   banca: str = "CESPE", token: str = ""):
+    _usuario, erro = _verificar_acesso_pago(request, token)
+    if erro:
+        return erro
     try:
         if quantidade < 1:
             quantidade = 1
@@ -1546,11 +1876,14 @@ def gerar_concurso(materia: str, quantidade: int = 20, banca: str = "CESPE"):
 
 # ------------------------------------------------------------- ENEM (v3)
 @app.get("/gerar_enem")
-def gerar_enem(modo: str = "dia1"):
+def gerar_enem(request: Request, modo: str = "dia1", token: str = ""):
     """ENEM sincrono: dia1, dia2, linguagens, humanas, matematica,
     natureza ou redacao. Uma prova de 90 questoes leva varios minutos
     (9 lotes de 10) - prefira /gerar_enem_stream, que mostra progresso.
     """
+    _usuario, erro = _verificar_acesso_pago(request, token)
+    if erro:
+        return erro
     try:
         return _responder_enem(modo)
     except Exception as e:
@@ -1558,7 +1891,11 @@ def gerar_enem(modo: str = "dia1"):
 
 
 @app.get("/gerar_enem_stream")
-def gerar_enem_stream(modo: str = "dia1"):
+def gerar_enem_stream(request: Request, modo: str = "dia1",
+                      token: str = ""):
+    _usuario, erro = _verificar_acesso_pago(request, token)
+    if erro:
+        return erro
     """ENEM com progresso (SSE): a cada lote a tela recebe
     {"tipo": "progresso", ...} e, no fim, {"tipo": "concluido",
     "prova": ...} ou {"tipo": "erro", "erro": ...}.
@@ -1649,8 +1986,12 @@ def _carregar_banco_enem():
 
 
 @app.get("/gerar_enem_real")
-def gerar_enem_real(quantidade: int = 10, area: str = "todas",
-                    ano: int = 0, dificuldade: str = "todas"):
+def gerar_enem_real(request: Request, quantidade: int = 10,
+                    area: str = "todas", ano: int = 0,
+                    dificuldade: str = "todas", token: str = ""):
+    _usuario, erro = _verificar_acesso_pago(request, token)
+    if erro:
+        return erro
     """Simulado com QUESTOES REAIS do ENEM, sorteadas do banco.
 
     Monta a prova sorteando questoes reais (sem gerar com IA) e
@@ -1749,9 +2090,11 @@ def _chamar_visao(client, modelo, mensagens, max_tokens, usar_json=False):
 
 
 @app.post("/corrigir_redacao")
-async def corrigir_redacao(arquivo: UploadFile = File(...),
+async def corrigir_redacao(request: Request,
+                           arquivo: UploadFile = File(...),
                            plano: str = Form("aluno"),
-                           tema: str = Form("")):
+                           tema: str = Form(""),
+                           token: str = Form("")):
     """Corrige uma redacao ENEM por foto (0-1000, por competencia).
 
     Recebe a foto (multipart, ate 10 MB), transcreve a letra a mao,
@@ -1761,6 +2104,9 @@ async def corrigir_redacao(arquivo: UploadFile = File(...),
     Concurseiro 4) passa a valer por usuario com o login."""
     global _REDACAO_CONTADOR
     try:
+        _usuario, erro_acesso = _verificar_acesso_pago(request, token)
+        if erro_acesso:
+            return erro_acesso
         plano_norm = (plano or "aluno").strip().lower()
         limite_plano = REDACAO_LIMITE_MENSAL_PLANO.get(plano_norm, 4)
         hoje = time.strftime("%Y-%m-%d")
@@ -2121,6 +2467,12 @@ async def corrigir_prova_foto(
             return {"erro": ("Faca login como professor para corrigir "
                              "provas por foto. Sem login, o resultado nao "
                              "pode ser salvo por turma.")}
+        if not _beta_ativa() and not _acesso_liberado(usuario):
+            return {"erro": ("Sua assinatura nao esta ativa. Assine um "
+                             "plano para continuar corrigindo provas por "
+                             "foto."),
+                    "exige_assinatura": True, "redirect": "/planos",
+                    "fim_beta": "2026-12-16"}
         turma_norm = (turma or "").strip()
         aluno_norm = (aluno or "").strip()
         if not turma_norm:
@@ -2291,6 +2643,9 @@ def api_provas_professor(request: Request):
     usuario = _usuario_do_token(request)
     if not usuario:
         return {"erro": "Faca login para ver as provas.", "provas": []}
+    if not _beta_ativa() and not _acesso_liberado(usuario):
+        return {"erro": "Sua assinatura nao esta ativa. Assine um plano.",
+                "exige_assinatura": True, "redirect": "/planos", "provas": []}
     return {"provas": _listar_provas_professor()}
 
 
@@ -2301,6 +2656,9 @@ def api_criar_prova_professor(request: Request, dados: ProvaProfessorManual):
     usuario = _usuario_do_token(request)
     if not usuario:
         return {"erro": "Faca login para salvar uma prova."}
+    if not _beta_ativa() and not _acesso_liberado(usuario):
+        return {"erro": "Sua assinatura nao esta ativa. Assine um plano.",
+                "exige_assinatura": True, "redirect": "/planos"}
     titulo = (dados.titulo or "").strip() or "Prova com gabarito digitado"
     gabaritos = _parse_gabarito_manual(dados.gabarito)
     if not gabaritos:
@@ -2325,6 +2683,10 @@ def api_turmas(request: Request):
     usuario = _usuario_do_token(request)
     if not usuario:
         return {"erro": "Faca login para ver suas turmas.", "turmas": []}
+    if not _beta_ativa() and not _acesso_liberado(usuario):
+        return {"erro": "Sua assinatura nao esta ativa. Assine um plano.",
+                "exige_assinatura": True, "redirect": "/planos",
+                "turmas": []}
     correcoes = [c for c in _carregar_json_local(ARQ_CORRECOES_PROVA, [])
                  if c.get("user_id") == usuario["id"]]
     turmas = {}
@@ -2362,6 +2724,10 @@ def api_turma_detalhe(request: Request, nome: str):
     usuario = _usuario_do_token(request)
     if not usuario:
         return {"erro": "Faca login para ver a turma.",
+                "turma": nome, "alunos": []}
+    if not _beta_ativa() and not _acesso_liberado(usuario):
+        return {"erro": "Sua assinatura nao esta ativa. Assine um plano.",
+                "exige_assinatura": True, "redirect": "/planos",
                 "turma": nome, "alunos": []}
     correcoes = [c for c in _carregar_json_local(ARQ_CORRECOES_PROVA, [])
                  if c.get("user_id") == usuario["id"]
@@ -2526,14 +2892,19 @@ def _sem_gabarito(prova_id, titulo, questoes, total, redacao=None,
 
 @app.get("/gerar_prova_interativa")
 def gerar_prova_interativa(
+    request: Request,
     materia: str,
     nivel: str = "Médio",
     tema: str = "",
     quantidade: int = 10,
     adaptada: str = "nao",
+    token: str = "",
 ):
     """Simulado do Aluno (e base do Concurso): devolve as questoes
     para responder no site. O gabarito NAO vem nesta resposta."""
+    _usuario, erro = _verificar_acesso_pago(request, token)
+    if erro:
+        return erro
     try:
         if quantidade < 1:
             quantidade = 1
@@ -2541,8 +2912,9 @@ def gerar_prova_interativa(
             quantidade = MAX_QUESTOES
         eh_adaptada = adaptada.lower() in ["sim", "s", "true", "1", "leve"]
         client = _get_client()
-        blocos, _contagem, _subtipos = _gerar_blocos(
-            client, materia, nivel, tema, quantidade, eh_adaptada)
+        blocos, _contagem, _subtipos, _info = \
+            _gerar_blocos_com_retentativas(
+                client, materia, nivel, tema, quantidade, eh_adaptada)
         questoes = _estruturar_blocos(blocos, 1)
         prova_id = _guardar_prova(
             f"Simulado - {materia} ({nivel})", blocos, questoes=questoes)
@@ -2554,12 +2926,17 @@ def gerar_prova_interativa(
 
 @app.get("/gerar_concurso_interativo")
 def gerar_concurso_interativo(
+    request: Request,
     materia: str,
     quantidade: int = 20,
     banca: str = "CESPE",
     tema: str = "",
+    token: str = "",
 ):
     """Simulado do Concurso por banca, para responder no site."""
+    _usuario, erro = _verificar_acesso_pago(request, token)
+    if erro:
+        return erro
     try:
         if quantidade < 1:
             quantidade = 1
@@ -2567,9 +2944,10 @@ def gerar_concurso_interativo(
             quantidade = MAX_QUESTOES
         client = _get_client()
         cobra_redacao = "redaç" in banca.lower()
-        blocos, _contagem, _subtipos = _gerar_blocos(
-            client, materia, f"Concurso - {banca}", tema, quantidade, False,
-            perfil_banca=_perfil_banca(banca))
+        blocos, _contagem, _subtipos, _info = \
+            _gerar_blocos_com_retentativas(
+                client, materia, f"Concurso - {banca}", tema, quantidade,
+                False, perfil_banca=_perfil_banca(banca))
         questoes = _estruturar_blocos(blocos, 1)
         redacao = None
         tema_redacao = None
@@ -2616,14 +2994,17 @@ def _gerar_enem_estruturado(modo, on_progress=None):
                 )
 
         try:
-            blocos, _contagem, _subtipos = _gerar_blocos(
-                client, area["materia"], "ENEM", area["tema"], qtd, False,
-                subtipos_lista=area["subtipos"],
-                on_progress=progresso_area,
-            )
+            blocos, _contagem, _subtipos, _info = \
+                _gerar_blocos_com_retentativas(
+                    client, area["materia"], "ENEM", area["tema"], qtd,
+                    False,
+                    subtipos_lista=area["subtipos"],
+                    on_progress=progresso_area,
+                )
         except Exception as e:
             raise RuntimeError(
                 f"Falha na area {area['titulo']} do ENEM: {e}. "
+                "O site ja tentou 3 vezes sozinho. "
                 "Nenhuma prova incompleta foi entregue."
             ) from e
         feitas_geral += qtd
@@ -2644,9 +3025,13 @@ def _gerar_enem_estruturado(modo, on_progress=None):
 
 
 @app.get("/gerar_enem_interativo")
-def gerar_enem_interativo(modo: str = "dia1"):
+def gerar_enem_interativo(request: Request, modo: str = "dia1",
+                          token: str = ""):
     """ENEM completo para responder no site: dia1 (90 + Redacao),
     dia2 (90) ou completo (180 + Redacao). Pode levar varios minutos."""
+    _usuario, erro = _verificar_acesso_pago(request, token)
+    if erro:
+        return erro
     try:
         if modo not in ("dia1", "dia2", "completo"):
             modo = "dia1"
@@ -2656,9 +3041,13 @@ def gerar_enem_interativo(modo: str = "dia1"):
 
 
 @app.get("/gerar_enem_interativo_stream")
-def gerar_enem_interativo_stream(modo: str = "dia1"):
+def gerar_enem_interativo_stream(request: Request, modo: str = "dia1",
+                                 token: str = ""):
     """ENEM interativo com progresso (SSE): emite progresso por lote
     e, no fim, {"tipo": "concluido", ...questoes sem gabarito...}."""
+    _usuario, erro = _verificar_acesso_pago(request, token)
+    if erro:
+        return erro
     if modo not in ("dia1", "dia2", "completo"):
         modo = "dia1"
     fila = queue.Queue()
@@ -2749,6 +3138,19 @@ def entregar_prova(entrega: EntregaProva):
     """Corrige a prova respondida no site. So aqui o gabarito e
     revelado: devolve acertos, erros, nota (0 a 1000) e, questao por
     questao, a resposta do aluno e a correta."""
+    if not _beta_ativa():
+        usuario_entrega = (auth_mod.verificar_token(entrega.token)
+                           if entrega.token else None)
+        if not usuario_entrega:
+            return {"erro": ("A beta gratuita terminou em 16/12/2026. "
+                             "Faca login para entregar a prova."),
+                    "exige_login": True, "redirect": "/login",
+                    "fim_beta": "2026-12-16"}
+        if not _acesso_liberado(usuario_entrega):
+            return {"erro": ("Sua assinatura nao esta ativa. Assine um "
+                             "plano para entregar a prova."),
+                    "exige_assinatura": True, "redirect": "/planos",
+                    "fim_beta": "2026-12-16"}
     prova = PROVAS_ATIVAS.get(entrega.prova_id)
     if not prova:
         return {"erro": "Prova nao encontrada ou expirada (o servidor "
@@ -2811,9 +3213,11 @@ def entregar_prova(entrega: EntregaProva):
 
 # ============================================================ LOGIN (v4)
 # Login, cadastro e painel de admin. Tudo passa por auth.py; aqui
-# ficam so as rotas. O login e OPCIONAL na beta: sem login, o site
-# funciona como antes (prova na hora, resultado so na tela). Com
-# login, o resultado fica salvo no historico da conta.
+# ficam so as rotas. O login e OPCIONAL so na beta (ate 16/12/2026):
+# sem login, o site funciona como antes (prova na hora, resultado
+# so na tela). Com login, o resultado fica salvo no historico da
+# conta. Depois da beta, login + assinatura ativa sao obrigatorios
+# (ver DATA_FIM_BETA e _verificar_acesso_pago).
 # Nenhuma senha ou chave aparece aqui: admins vem do .env
 # (ADMIN_EMAIL_ERICK / ADMIN_SENHA_ERICK e ADMIN_EMAIL_BITA /
 # ADMIN_SENHA_BITA) e o token e assinado com SECRET_KEY.
@@ -2900,6 +3304,40 @@ def api_eu(request: Request):
     return {"usuario": usuario}
 
 
+@app.get("/api/acesso")
+def api_acesso(request: Request):
+    """O que a tela precisa saber sobre o bloqueio pos-beta:
+    se a beta ainda esta ativa, se o usuario esta logado, se tem
+    assinatura ativa e para onde redirecionar (null = pode entrar).
+    A inicial usa para trocar o selo da beta; as telas de Professor,
+    Aluno, Concurso e Corrigir-provas usam para redirecionar."""
+    usuario = _usuario_do_token(request)
+    beta = _beta_ativa()
+    liberado = bool(usuario and _acesso_liberado(usuario))
+    if beta:
+        redirect = None
+    elif not usuario:
+        redirect = "/login"
+    elif not liberado:
+        redirect = "/planos"
+    else:
+        redirect = None
+    return {
+        "beta_ativa": beta,
+        "fim_beta": "2026-12-16",
+        "logado": bool(usuario),
+        "assinatura_ativa": liberado,
+        "familia": bool(usuario and auth_mod.eh_familia(
+            usuario.get("email", ""))),
+        "acesso_gratuito": bool(usuario and auth_mod.tem_acesso_gratuito(
+            usuario)),
+        "exige_login": (not beta and not usuario),
+        "exige_assinatura": (not beta and bool(usuario)
+                             and redirect == "/planos"),
+        "redirect": redirect,
+    }
+
+
 @app.get("/api/meu-historico")
 def api_meu_historico(request: Request):
     usuario = _usuario_do_token(request)
@@ -2922,7 +3360,49 @@ def api_admin_resumo(request: Request):
         "redacoes": auth_mod.listar_redacoes_pendentes(),
         "corretor_ia": auth_mod.resumo_corretor_ia(),
         "assinaturas_ativas": pag_mod.contar_assinaturas_ativas(),
+        "familia": auth_mod.listar_familia(),
     }
+
+
+@app.get("/api/admin/familia")
+def api_admin_familia(request: Request):
+    """Lista da familia com acesso gratuito (so admin)."""
+    _admin, erro = _exigir_admin(request)
+    if erro:
+        return {"erro": erro, "familia": []}
+    return {"familia": auth_mod.listar_familia()}
+
+
+class NovoFamiliar(BaseModel):
+    email: str = ""
+    nome: str = ""
+
+
+@app.post("/api/admin/familia")
+def api_admin_adicionar_familia(request: Request, dados: NovoFamiliar):
+    """Cadastra um familiar com acesso gratuito (so admin). A
+    pessoa precisa ja ter conta no site: o e-mail da lista tem de
+    ser o mesmo e-mail da conta dela."""
+    _admin, erro = _exigir_admin(request)
+    if erro:
+        return {"erro": erro}
+    registro, erro2 = auth_mod.adicionar_familia(dados.email, dados.nome)
+    if erro2:
+        return {"erro": erro2}
+    return {"familiar": registro,
+            "familia": auth_mod.listar_familia()}
+
+
+@app.delete("/api/admin/familia/{email}")
+def api_admin_remover_familia(request: Request, email: str):
+    """Tira um e-mail da lista da familia (so admin). A partir
+    dai, a pessoa volta a precisar de assinatura ativa."""
+    _admin, erro = _exigir_admin(request)
+    if erro:
+        return {"erro": erro}
+    if not auth_mod.remover_familia(email):
+        return {"erro": "Esse e-mail nao esta na lista da familia."}
+    return {"ok": True, "familia": auth_mod.listar_familia()}
 
 
 @app.get("/api/admin/redacoes")
@@ -2967,12 +3447,21 @@ def api_assinatura(request: Request):
     if not usuario:
         return {"erro": "Faca login para ver sua assinatura.",
                 "ativo": False}
+    gratuito = auth_mod.tem_acesso_gratuito(usuario)
     assinatura = pag_mod.assinatura_do_usuario(usuario["id"])
     if not assinatura:
-        return {"ativo": False, "plano": None}
+        return {"ativo": gratuito,
+                "familia": bool(usuario and auth_mod.eh_familia(
+                    usuario.get("email", ""))),
+                "acesso_gratuito": gratuito,
+                "plano": "gratuito" if gratuito else None}
     plano = pag_mod.PLANOS.get(assinatura.get("plano", ""), {})
     return {
-        "ativo": pag_mod.assinatura_ativa(usuario["id"]),
+        "ativo": bool(gratuito
+                      or pag_mod.assinatura_ativa(usuario["id"])),
+        "familia": bool(usuario and auth_mod.eh_familia(
+            usuario.get("email", ""))),
+        "acesso_gratuito": gratuito,
         "plano": assinatura.get("plano"),
         "plano_nome": plano.get("nome", assinatura.get("plano")),
         "valor": plano.get("valor"),

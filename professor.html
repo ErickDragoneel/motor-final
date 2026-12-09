@@ -130,12 +130,17 @@ Como usar:
 A prova sai pronta com cabeçalho Escola, Aluno, Turma, Texto Base, Perguntas A-E e Gabarito no final, pronta pra imprimir!
 </div>
 
-<button class="btn" id="btnBaixar" style="display:none" onclick="window.location.href='/download_prova'">⬇️ BAIXAR PROVA EM .TXT PARA EDITAR NO WORD / COPIAR</button>
+<button class="btn" id="btnBaixar" style="display:none" onclick="window.location.href=bpUrl('/download_prova')">⬇️ BAIXAR PROVA EM .TXT PARA EDITAR NO WORD / COPIAR</button>
 
 </div>
 </div>
 
 <script>
+// BLOQUEIO POS-BETA (v4): depois de 16/12/2026, so entra quem
+// tem login + assinatura ativa. /api/acesso diz para onde ir.
+function bpToken(){return localStorage.getItem('bp_token')||'';}
+function bpUrl(u){var t=bpToken();return t?u+(u.indexOf('?')>=0?'&':'?')+'token='+encodeURIComponent(t):u;}
+(function(){try{fetch('/api/acesso',{headers:{'Authorization':'Bearer '+bpToken()}}).then(function(r){return r.json();}).then(function(d){if(d.redirect){location.href=d.redirect;}}).catch(function(){});}catch(e){}})();
 async function gerar(){
   const btn = document.getElementById('btnGerar');
   const resDiv = document.getElementById('resultado');
@@ -147,15 +152,16 @@ async function gerar(){
 
   btn.disabled = true;
   btn.innerText = '⏳ GERANDO '+quantidade+' QUESTÕES DE '+materia.toUpperCase()+'... AGUARDE 20 SEGUNDOS';
-  resDiv.innerHTML = '🤖 <b>Criando '+quantidade+' questões inéditas de '+materia+' para '+nivel+'...</b><br><br>🔹 Tema: '+(tema || 'BNCC automático')+'<br>🔹 Modo: '+(adaptada=='sim'?'Adaptada / Leve':'Normal')+'<br><br>⏳ Não feche a página, o ChatGPT está escrevendo sua prova na BNCC. Isso leva de 15 a 25 segundos...';
+  resDiv.innerHTML = '🤖 <b>Criando '+quantidade+' questões inéditas de '+materia+' para '+nivel+'...</b><br><br>🔹 Tema: '+(tema || 'BNCC automático')+'<br>🔹 Modo: '+(adaptada=='sim'?'Adaptada / Leve':'Normal')+'<br><br>⏳ Não feche a página, o ChatGPT está escrevendo sua prova na BNCC. Isso leva de 15 a 25 segundos...<br><br>💡 Se a primeira tentativa vier com pouca variedade, o site tenta de novo sozinho, até 3 vezes, e mostra aqui "tentativa 2 de 3" — não precisa clicar em gerar de novo.';
   document.getElementById('btnBaixar').style.display='none';
 
   try{
     const url = `/gerar_prova?materia=${encodeURIComponent(materia)}&nivel=${encodeURIComponent(nivel)}&tema=${encodeURIComponent(tema)}&quantidade=${quantidade}&adaptada=${adaptada}`;
-    const r = await fetch(url);
+    const r = await fetch(bpUrl(url));
     const data = await r.json();
     
-    if(data.prova && data.prova.length > 20){
+    if(data.redirect){ window.location.href = data.redirect; }
+    else if(data.prova && data.prova.length > 20){
       resDiv.innerText = data.prova;
       document.getElementById('btnBaixar').style.display='block';
       window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'});

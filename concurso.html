@@ -46,6 +46,11 @@ footer a{color:#facc15;text-decoration:none;font-weight:bold}
 <div id="areaHistorico"></div>
 </div></div>
 <script>
+// BLOQUEIO POS-BETA (v4): depois de 16/12/2026, so entra quem
+// tem login + assinatura ativa. /api/acesso diz para onde ir.
+function bpToken(){return localStorage.getItem('bp_token')||'';}
+function bpUrl(u){var t=bpToken();return t?u+(u.indexOf('?')>=0?'&':'?')+'token='+encodeURIComponent(t):u;}
+(function(){try{fetch('/api/acesso',{headers:{'Authorization':'Bearer '+bpToken()}}).then(function(r){return r.json();}).then(function(d){if(d.redirect){location.href=d.redirect;}}).catch(function(){});}catch(e){}})();
 let provaAtual = null;
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function verificaBanca(){
@@ -80,8 +85,9 @@ async function gerar(){
   document.getElementById('areaProva').innerHTML='Gerando...';
   try{
     const url='/gerar_concurso_interativo?materia='+encodeURIComponent(materia)+'&banca='+encodeURIComponent(banca)+'&tema='+encodeURIComponent(tema)+'&quantidade='+quantidade;
-    const r=await fetch(url);const d=await r.json();
-    if(d.questoes) renderProva(d);
+    const r=await fetch(bpUrl(url));const d=await r.json();
+    if(d.redirect){location.href=d.redirect;}
+    else if(d.questoes) renderProva(d);
     else document.getElementById('areaProva').innerHTML='❌ Erro: '+esc(d.erro||'Não conseguiu gerar.');
   }catch(e){document.getElementById('areaProva').innerHTML='❌ Erro:'+esc(e.message)}
   btn.disabled=false;btn.innerText='⚖️ GERAR PROVA DA BANCA PARA RESPONDER';
