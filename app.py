@@ -68,6 +68,19 @@ Versao v4 (dez/2026) - prova interativa no site:
   repeticoes do mesmo subtipo e no minimo 15 subtipos em 45
   questoes (30 no total de 90), e o codigo tenta de novo os lotes
   repetidos antes de desistir.
+- CODIGO POR ESCOLA/CURSO (atualizacao da v4, 10/12/2026, SEM criar
+  v5): o Erick cria um codigo por escola no painel (/admin), com
+  pacote (Pequeno/Medio/Grande), prazo (3, 6 ou 12 meses) e
+  limites (max. professores, max. alunos, max. turmas, redacoes/
+  mes) ja preenchidos do pacote. Ele cola a lista de e-mails
+  liberados (um por linha, com o tipo: professor ou aluno) e cada
+  professor/aluno cria a PROPRIA conta no /cadastro, com a PROPRIA
+  senha, digitando o codigo - a conta so e criada se o e-mail
+  estiver na lista daquele codigo e houver vaga no limite. O
+  portao pos-beta libera quem entrou pelo codigo enquanto o
+  pacote estiver dentro do prazo e o e-mail continuar na lista
+  (ver auth.py, secao escolas, e LEIA-ME-ESCOLAS.md). O Erick
+  NUNCA cria senha para ninguem e NUNCA ve senha no painel.
 
 Versao v3 (dez/2026) - modo ENEM correto (45 por area, 90 por dia):
 - 1o dia: 45 Linguagens + 45 Humanas + Redacao (proposta, nao redacao pronta).
@@ -153,8 +166,9 @@ TAMANHO_LOTE = 10
 # ASSINATURA ATIVA (plano pago via Pix, em assinaturas.json).
 # A inicial, /login, /cadastro e /planos continuam livres.
 # Para mudar o prazo, mude so esta constante. Admins (Erick e
-# Bita) e a familia cadastrada pelo Erick no painel (familia.json)
-# nao precisam de assinatura (ver _acesso_liberado).
+# Bita), a familia cadastrada pelo Erick no painel (familia.json)
+# e quem entrou por codigo de escola/cursinho valido
+# (escolas.json) nao precisam de assinatura (ver _acesso_liberado).
 DATA_FIM_BETA = _date(2026, 12, 16)
 
 
@@ -179,12 +193,15 @@ def _beta_ativa(hoje=None):
 def _acesso_liberado(usuario):
     """True quando o usuario nao precisa pagar: admin (Erick e
     Bita), familia cadastrada pelo Erick no painel (/admin, lista
-    em familia.json) ou assinatura ativa (plano pago via Pix).
-    Usado por todos os portoes pos-beta, para nao repetir a regra
-    em cada rota."""
+    em familia.json), codigo de escola/cursinho valido e dentro
+    do prazo (lista em escolas.json) ou assinatura ativa (plano
+    pago via Pix). Usado por todos os portoes pos-beta, para nao
+    repetir a regra em cada rota."""
     if not usuario:
         return False
     if auth_mod.tem_acesso_gratuito(usuario):
+        return True
+    if auth_mod.acesso_escola_ativo(usuario):
         return True
     return pag_mod.assinatura_ativa(usuario["id"])
 
@@ -2116,6 +2133,22 @@ async def corrigir_redacao(request: Request,
             return {"erro": "Limite diario de correcoes de redacao "
                             f"atingido ({REDACAO_LIMITE_DIA}/dia). "
                             "Tente novamente amanha."}
+        # Cota de redacoes do pacote da escola: quem entrou pelo
+        # codigo usa a cota da escola (ex.: Cursinho Medio, 600
+        # redacoes/mes para todo mundo do codigo). Quando acaba,
+        # a correcao e recusada com mensagem clara, sem gastar IA.
+        if _usuario:
+            escola_usuario = auth_mod.escola_do_usuario(_usuario)
+            if escola_usuario and auth_mod.acesso_escola_ativo(_usuario):
+                usadas = auth_mod.contar_redacoes_escola_mes(
+                    escola_usuario["codigo"])
+                limite_escola = escola_usuario.get("redacoes_mes") or 0
+                if limite_escola and usadas >= limite_escola:
+                    return {"erro": (
+                        f"A escola/cursinho {escola_usuario['nome']} "
+                        f"ja usou as {limite_escola} redacoes "
+                        "incluidas neste mes no pacote. Fale com a "
+                        "coordenacao para ampliar o pacote.")}
         if not (arquivo.content_type or "").startswith("image/"):
             return {"erro": "Envie uma foto da redacao (imagem JPG ou PNG)."}
         dados = await arquivo.read()
@@ -2190,10 +2223,13 @@ async def corrigir_redacao(request: Request,
         _REDACAO_CONTADOR["total"] += 1
         # Registo persistente para o painel de admin contar quantas
         # redacoes a IA ja corrigiu neste mes (o contador em memoria
-        # some quando o servidor reinicia; este arquivo nao).
+        # some quando o servidor reinicia; este arquivo nao). O id
+        # do usuario vai junto, para a cota de redacoes/mes do
+        # pacote da escola poder ser conferida (escolas.json).
         try:
             auth_mod.registrar_redacao_corrigida_pela_ia(
-                None, tema, plano_norm, nota_total, REDACAO_MODELO)
+                _usuario["id"] if _usuario else None,
+                tema, plano_norm, nota_total, REDACAO_MODELO)
         except Exception:
             pass
         return {
@@ -3226,6 +3262,11 @@ class CadastroLogin(BaseModel):
     nome: str = ""
     email: str = ""
     senha: str = ""
+    # Codigo da escola/cursinho (opcional): so cria a conta se o
+    # e-mail estiver na lista liberada daquele codigo. O tipo diz
+    # se a pessoa entra como professor ou aluno da escola.
+    codigo_escola: str = ""
+    tipo_escola: str = ""
 
 
 
@@ -3281,11 +3322,69 @@ def pagina_corrigir_provas():
 
 @app.post("/api/cadastro")
 def api_cadastro(dados: CadastroLogin):
+    # Cadastro com codigo de escola/cursinho: o e-mail precisa
+    # estar na lista liberada daquele codigo e o tipo (professor
+    # ou aluno) precisa bater com o da lista, senao a conta NAO e
+    # criada. A senha e criada pela propria pessoa, nunca pelo
+    # Erick, e nunca aparece no painel de admin.
+    codigo = (dados.codigo_escola or "").strip()
+    if codigo:
+        _escola, erro_codigo = auth_mod.validar_cadastro_escola(
+            codigo, dados.email, dados.tipo_escola)
+        if erro_codigo:
+            return {"erro": erro_codigo}
     usuario, erro = auth_mod.criar_usuario(
         dados.nome, dados.email, dados.senha)
     if erro:
         return {"erro": erro}
-    return {"usuario": usuario, "token": auth_mod.gerar_token(usuario)}
+    escola_vinculada = None
+    if codigo:
+        auth_mod.vincular_usuario_escola(
+            usuario["id"], codigo, dados.tipo_escola)
+        usuario = auth_mod._publico(
+            auth_mod.buscar_por_id(usuario["id"]))
+        escola_vinculada = auth_mod.buscar_escola(codigo)
+    resposta = {"usuario": usuario, "token": auth_mod.gerar_token(usuario)}
+    if escola_vinculada:
+        resposta["escola"] = {
+            "codigo": escola_vinculada["codigo"],
+            "nome": escola_vinculada["nome"],
+            "fim": escola_vinculada["fim"],
+        }
+    return resposta
+
+
+class VincularEscola(BaseModel):
+    codigo: str = ""
+    tipo: str = ""
+
+
+@app.post("/api/vincular-escola")
+def api_vincular_escola(request: Request, dados: VincularEscola):
+    """Vincula o codigo da escola a uma conta que JA existe (ex.:
+    a pessoa criou a conta durante a beta e so depois a escola
+    passou o codigo). Exige login e as mesmas regras do cadastro
+    com codigo: e-mail na lista liberada, tipo certo, codigo
+    ativo e dentro do prazo, e vaga no limite do pacote."""
+    usuario = _usuario_do_token(request)
+    if not usuario:
+        return {"erro": "Faca login para vincular o codigo da escola."}
+    if usuario.get("codigo_escola"):
+        return {"erro": ("Sua conta ja esta vinculada ao codigo "
+                         f"{usuario['codigo_escola']}.")}
+    _escola, erro_codigo = auth_mod.validar_cadastro_escola(
+        dados.codigo, usuario["email"], dados.tipo)
+    if erro_codigo:
+        return {"erro": erro_codigo}
+    if not auth_mod.vincular_usuario_escola(
+            usuario["id"], dados.codigo, dados.tipo):
+        return {"erro": "Nao foi possivel vincular o codigo."}
+    usuario = auth_mod._publico(auth_mod.buscar_por_id(usuario["id"]))
+    escola = auth_mod.buscar_escola(dados.codigo)
+    return {"usuario": usuario,
+            "escola": {"codigo": escola["codigo"],
+                       "nome": escola["nome"],
+                       "fim": escola["fim"]}}
 
 
 @app.post("/api/login")
@@ -3322,6 +3421,7 @@ def api_acesso(request: Request):
         redirect = "/planos"
     else:
         redirect = None
+    escola = auth_mod.escola_do_usuario(usuario) if usuario else None
     return {
         "beta_ativa": beta,
         "fim_beta": "2026-12-16",
@@ -3331,6 +3431,17 @@ def api_acesso(request: Request):
             usuario.get("email", ""))),
         "acesso_gratuito": bool(usuario and auth_mod.tem_acesso_gratuito(
             usuario)),
+        # Codigo de escola/cursinho vinculado a conta (None quando
+        # a conta nao veio de nenhum pacote de escola). "ativo"
+        # diz se o acesso pelo codigo ainda vale (dentro do prazo,
+        # codigo ativo e e-mail na lista).
+        "escola": ({
+            "codigo": escola["codigo"],
+            "nome": escola["nome"],
+            "fim": escola["fim"],
+            "ativo": bool(usuario and auth_mod.acesso_escola_ativo(
+                usuario)),
+        } if escola else None),
         "exige_login": (not beta and not usuario),
         "exige_assinatura": (not beta and bool(usuario)
                              and redirect == "/planos"),
@@ -3361,6 +3472,8 @@ def api_admin_resumo(request: Request):
         "corretor_ia": auth_mod.resumo_corretor_ia(),
         "assinaturas_ativas": pag_mod.contar_assinaturas_ativas(),
         "familia": auth_mod.listar_familia(),
+        "escolas": [auth_mod.resumo_escola(e["codigo"])
+                    for e in auth_mod.listar_escolas()],
     }
 
 
@@ -3403,6 +3516,145 @@ def api_admin_remover_familia(request: Request, email: str):
     if not auth_mod.remover_familia(email):
         return {"erro": "Esse e-mail nao esta na lista da familia."}
     return {"ok": True, "familia": auth_mod.listar_familia()}
+
+
+# ------------------------------------------- ESCOLAS/CURSINHOS (v4, 10/12)
+# Codigo por escola/cursinho (so admin). O Erick cria o codigo com
+# pacote e prazo, cola a lista de e-mails liberados e acompanha
+# quem entrou, quantos faltam no limite e quando o pacote vence.
+# Nenhum endpoint aqui cria senha para ninguem nem mostra senha.
+
+class NovaEscola(BaseModel):
+    nome: str = ""
+    tipo: str = ""
+    pacote: str = ""
+    prazo_meses: int = 6
+    codigo: str = ""
+    max_professores: int = 0
+    max_alunos: int = 0
+    max_turmas: int = 0
+    redacoes_mes: int = 0
+
+
+class EmailsEscola(BaseModel):
+    emails: str = ""
+    tipo_padrao: str = "aluno"
+
+
+@app.get("/api/admin/escolas")
+def api_admin_escolas(request: Request):
+    """Lista de escolas/cursinhos com resumo (so admin)."""
+    _admin, erro = _exigir_admin(request)
+    if erro:
+        return {"erro": erro, "escolas": []}
+    return {"escolas": [auth_mod.resumo_escola(e["codigo"])
+                        for e in auth_mod.listar_escolas()]}
+
+
+@app.post("/api/admin/escolas")
+def api_admin_criar_escola(request: Request, dados: NovaEscola):
+    """Cria o codigo de uma escola/cursinho (so admin). Sem codigo
+    digitado, o codigo e sugerido pelo nome (ex.: SERMAIS-2027).
+    Os limites ja vem do pacote; so preencha max_* quando a escola
+    negociar diferente (0 = usar o do pacote)."""
+    _admin, erro = _exigir_admin(request)
+    if erro:
+        return {"erro": erro}
+    limites = {}
+    for chave in ("max_professores", "max_alunos", "max_turmas",
+                  "redacoes_mes"):
+        valor = getattr(dados, chave)
+        if valor:
+            limites[chave] = valor
+    if (dados.codigo or "").strip():
+        registro, erro2 = auth_mod.criar_escola_com_codigo(
+            dados.nome, dados.tipo, dados.pacote, dados.prazo_meses,
+            dados.codigo, limites or None)
+    else:
+        registro, erro2 = auth_mod.criar_escola(
+            dados.nome, dados.tipo, dados.pacote, dados.prazo_meses,
+            limites or None)
+    if erro2:
+        return {"erro": erro2}
+    return {"escola": auth_mod.resumo_escola(registro["codigo"]),
+            "escolas": [auth_mod.resumo_escola(e["codigo"])
+                        for e in auth_mod.listar_escolas()]}
+
+
+@app.get("/api/admin/escolas/{codigo}")
+def api_admin_escola_detalhe(request: Request, codigo: str):
+    """Detalhe de uma escola: quem entrou, lista liberada, limites
+    e redacoes do mes (so admin)."""
+    _admin, erro = _exigir_admin(request)
+    if erro:
+        return {"erro": erro}
+    resumo = auth_mod.resumo_escola(codigo)
+    if not resumo:
+        return {"erro": "Codigo nao encontrado."}
+    return {"escola": resumo}
+
+
+@app.post("/api/admin/escolas/{codigo}/emails")
+def api_admin_adicionar_emails(request: Request, codigo: str,
+                               dados: EmailsEscola):
+    """Cadastra os e-mails liberados da escola, de uma vez (so
+    admin). Cola a lista no campo `emails` (um por linha, como
+    'email' ou 'email,professor' / 'email,aluno'); sem tipo na
+    linha, vale `tipo_padrao`."""
+    _admin, erro = _exigir_admin(request)
+    if erro:
+        return {"erro": erro}
+    adicionados, problemas, _escola = auth_mod.adicionar_emails_escola(
+        codigo, dados.emails, dados.tipo_padrao)
+    if _escola is None:
+        return {"erro": "Codigo nao encontrado."}
+    return {"adicionados": adicionados, "problemas": problemas,
+            "escola": auth_mod.resumo_escola(codigo)}
+
+
+@app.delete("/api/admin/escolas/{codigo}/emails/{email}")
+def api_admin_remover_email(request: Request, codigo: str, email: str):
+    """Tira um e-mail da lista liberada da escola (so admin). Se a
+    pessoa ja tinha criado conta com o codigo, o acesso dela e
+    bloqueado na hora."""
+    _admin, erro = _exigir_admin(request)
+    if erro:
+        return {"erro": erro}
+    if not auth_mod.remover_email_escola(codigo, email):
+        return {"erro": "Esse e-mail nao esta na lista dessa escola."}
+    return {"ok": True, "escola": auth_mod.resumo_escola(codigo)}
+
+
+@app.post("/api/admin/escolas/{codigo}/desativar")
+def api_admin_desativar_escola(request: Request, codigo: str):
+    """Desativa o codigo (so admin). Todo mundo da escola perde o
+    acesso pelo codigo e volta a precisar de assinatura."""
+    _admin, erro = _exigir_admin(request)
+    if erro:
+        return {"erro": erro}
+    _registro, erro2 = auth_mod.desativar_escola(codigo)
+    if erro2:
+        return {"erro": erro2}
+    return {"ok": True, "escola": auth_mod.resumo_escola(codigo)}
+
+
+@app.post("/api/admin/escolas/{codigo}/ativar")
+def api_admin_ativar_escola(request: Request, codigo: str):
+    """Reativa um codigo desativado (so admin). So funciona se o
+    pacote ainda estiver dentro do prazo."""
+    _admin, erro = _exigir_admin(request)
+    if erro:
+        return {"erro": erro}
+    registro, erro2 = auth_mod.ativar_escola(codigo)
+    if erro2:
+        return {"erro": erro2}
+    if not auth_mod.escola_vigente(registro):
+        return {"erro": ("O pacote dessa escola ja venceu em "
+                         f"{registro.get('fim', '')}. Ativar nao "
+                         "devolve o acesso: crie um codigo novo "
+                         "com o prazo renovado."),
+                "escola": auth_mod.resumo_escola(codigo)}
+    return {"ok": True, "escola": auth_mod.resumo_escola(codigo)}
 
 
 @app.get("/api/admin/redacoes")
@@ -3448,20 +3700,35 @@ def api_assinatura(request: Request):
         return {"erro": "Faca login para ver sua assinatura.",
                 "ativo": False}
     gratuito = auth_mod.tem_acesso_gratuito(usuario)
+    escola = auth_mod.escola_do_usuario(usuario)
+    escola_ativa = bool(usuario and auth_mod.acesso_escola_ativo(usuario))
     assinatura = pag_mod.assinatura_do_usuario(usuario["id"])
     if not assinatura:
-        return {"ativo": gratuito,
+        return {"ativo": bool(gratuito or escola_ativa),
                 "familia": bool(usuario and auth_mod.eh_familia(
                     usuario.get("email", ""))),
                 "acesso_gratuito": gratuito,
-                "plano": "gratuito" if gratuito else None}
+                "escola": ({
+                    "codigo": escola["codigo"],
+                    "nome": escola["nome"],
+                    "fim": escola["fim"],
+                    "ativo": escola_ativa,
+                } if escola else None),
+                "plano": ("gratuito" if gratuito else
+                          "escola" if escola_ativa else None)}
     plano = pag_mod.PLANOS.get(assinatura.get("plano", ""), {})
     return {
-        "ativo": bool(gratuito
+        "ativo": bool(gratuito or escola_ativa
                       or pag_mod.assinatura_ativa(usuario["id"])),
         "familia": bool(usuario and auth_mod.eh_familia(
             usuario.get("email", ""))),
         "acesso_gratuito": gratuito,
+        "escola": ({
+            "codigo": escola["codigo"],
+            "nome": escola["nome"],
+            "fim": escola["fim"],
+            "ativo": escola_ativa,
+        } if escola else None),
         "plano": assinatura.get("plano"),
         "plano_nome": plano.get("nome", assinatura.get("plano")),
         "valor": plano.get("valor"),

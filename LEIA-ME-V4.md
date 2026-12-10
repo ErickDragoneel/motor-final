@@ -1,4 +1,34 @@
 
+# Código por escola/cursinho — 10/12/2026 (v4, SEM criar v5)
+
+O Erick agora vende **pacote fechado para escola/cursinho**: ele cria
+um código por escola no painel (`/admin`), com pacote (Pequeno/Médio/
+Grande), prazo (3, 6 ou 12 meses) e limites que já vêm do pacote
+(ver `pacotes-escola-cursinho.md`). Ele cola a lista de e-mails
+liberados (um por linha, com o tipo: professor ou aluno) e cada
+professor/aluno cria a **própria conta com a própria senha** no
+`/cadastro`, digitando o código — a conta só é criada se o e-mail
+estiver na lista daquele código e houver vaga no limite. O Erick
+**nunca** cria senha para ninguém e **nunca** vê senha no painel.
+Depois da beta (a partir de 17/12/2026), quem entrou pelo código usa
+o site sem pagar, enquanto o pacote estiver dentro do prazo e o
+e-mail continuar na lista: pacote vencido, código desativado ou
+e-mail removido da lista bloqueiam o acesso na hora. O painel mostra,
+por escola: código, validade, quantos professores/alunos já entraram
+(e quantos faltam), quem entrou, a lista liberada e as redações do
+mês (com a cota do pacote valendo na correção por foto). O passo a
+passo completo está em **`LEIA-ME-ESCOLAS.md`**. Testes
+(`teste_codigos_escola.py`, 52 verificações, IA simulada, sem chave
+real): criar código SERMAIS-2027, cadastrar 2 e-mails, entrar com o
+código, recusar e-mail fora da lista, recusar tipo errado, limite do
+pacote, desativar/expirar/remover e confirmar o bloqueio, resumo do
+admin sem senha, e vincular código numa conta que já existia.
+**Bloqueio pós-beta / família: NÃO mexido.** O portão
+(`DATA_FIM_BETA = 2026-12-16`, `_verificar_acesso_pago`, `/api/acesso`)
+continua exatamente como estava, e o envio dele continua segurado
+para depois de 16/12, como o Erick pediu. Esta entrega só acrescenta
+o código de escola ao mesmo portão.
+
 # Correção de 09/12/2026 — retentativas automáticas (v4, SEM criar v5)
 
 **O problema que o Erick apontou:** quando a IA gerava uma prova com

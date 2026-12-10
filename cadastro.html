@@ -27,6 +27,14 @@ input{width:100%;padding:13px;border:2px solid #e2e8f0;border-radius:10px;font-s
 <input type="email" id="email" required placeholder="voce@exemplo.com" autocomplete="email">
 <label>Senha (mínimo 6 caracteres)</label>
 <input type="password" id="senha" required minlength="6" placeholder="Crie uma senha" autocomplete="new-password">
+<label>Código da escola/cursinho (opcional)</label>
+<input type="text" id="codigoEscola" placeholder="ex.: SERMAIS-2027 — só se a sua escola passou um código">
+<label>Você é professor(a) ou aluno(a) da escola?</label>
+<select id="tipoEscola" style="width:100%;padding:13px;border:2px solid #e2e8f0;border-radius:10px;font-size:15px">
+<option value="aluno">Aluno(a)</option>
+<option value="professor">Professor(a)</option>
+</select>
+<p style="font-size:13px;color:#64748b;margin-top:8px">O código só funciona se o seu e-mail estiver na lista que a escola enviou para o Banco de Provas. Se o seu e-mail não estiver na lista, o cadastro com o código é recusado — fale com a coordenação da sua escola.</p>
 <div id="erro"></div><div id="ok"></div>
 <button class="btn" type="submit" id="btn">CRIAR MINHA CONTA</button>
 </form>
@@ -40,12 +48,12 @@ document.getElementById('formCadastro').addEventListener('submit', async functio
   document.getElementById('erro').style.display = 'none';
   try {
     const r = await fetch('/api/cadastro', {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({nome: document.getElementById('nome').value, email: document.getElementById('email').value, senha: document.getElementById('senha').value})});
+      body: JSON.stringify({nome: document.getElementById('nome').value, email: document.getElementById('email').value, senha: document.getElementById('senha').value, codigo_escola: document.getElementById('codigoEscola').value, tipo_escola: document.getElementById('tipoEscola').value})});
     const d = await r.json();
     if (d.erro) { mostrar('erro', d.erro); btn.disabled = false; btn.innerText = 'CRIAR MINHA CONTA'; return; }
     localStorage.setItem('bp_token', d.token);
     localStorage.setItem('bp_usuario', JSON.stringify(d.usuario));
-    mostrar('ok', 'Conta criada! Bem-vindo(a), ' + d.usuario.nome + '!');
+    mostrar('ok', 'Conta criada! Bem-vindo(a), ' + d.usuario.nome + '!' + (d.escola ? ' Você entrou pelo código da escola ' + d.escola.nome + ' (válido até ' + d.escola.fim + ').' : ''));
     setTimeout(function(){ window.location.href = '/'; }, 900);
   } catch(err) { mostrar('erro', 'Erro de conexão: ' + err.message); btn.disabled = false; btn.innerText = 'CRIAR MINHA CONTA'; }
 });

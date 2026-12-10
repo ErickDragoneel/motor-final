@@ -53,6 +53,19 @@
     <button class="btn" onclick="assinar('concurseiro', this)">Assinar Concurseiro por Pix</button>
   </div>
 
+  <div class="card">
+    <h2>🏫 Sou professor(a) ou aluno(a) de uma escola parceira</h2>
+    <p>Se a sua escola ou cursinho fechou um pacote com o Banco de Provas e passou um código para você, vincule o código à sua conta aqui — você usa o site sem pagar individualmente, enquanto o pacote estiver válido. O seu e-mail precisa estar na lista que a escola enviou.</p>
+    <label style="font-weight:700;display:block;margin:12px 0 5px;font-size:13px">Código da escola/cursinho</label>
+    <input id="codigoVincular" type="text" placeholder="ex.: SERMAIS-2027" style="width:100%;padding:11px;border:2px solid #e2e8f0;border-radius:8px;font-size:14px">
+    <label style="font-weight:700;display:block;margin:12px 0 5px;font-size:13px">Você é professor(a) ou aluno(a)?</label>
+    <select id="tipoVincular" style="width:100%;padding:11px;border:2px solid #e2e8f0;border-radius:8px;font-size:14px">
+      <option value="aluno">Aluno(a)</option>
+      <option value="professor">Professor(a)</option>
+    </select>
+    <button class="btn btn-verde" onclick="vincularEscola(this)">Vincular código à minha conta</button>
+  </div>
+
   <div id="pix" class="card pix" style="display:none"></div>
   <a class="voltar" href="/">← Voltar para a inicial</a>
 </main>
@@ -66,8 +79,13 @@ async function carregar(){
   var d = await r.json();
   if (d.erro) { mostrar(d.erro, 'erro'); return; }
   if (d.ativo) {
-    document.getElementById('assinatura').innerHTML =
-      '<div class="card ativo"><h2>✅ Plano ativo</h2><p>Plano <b>'+d.plano_nome+'</b> — R$ '+d.valor.toFixed(2).replace('.',',')+'/mês, válido até <b>'+d.vencimento+'</b>.</p></div>';
+    if (d.escola && d.escola.ativo) {
+      document.getElementById('assinatura').innerHTML =
+        '<div class="card ativo"><h2>✅ Acesso pela escola/cursinho</h2><p>Você usa o site pelo pacote da escola <b>'+d.escola.nome+'</b> (código <b>'+d.escola.codigo+'</b>), válido até <b>'+d.escola.fim+'</b>. Não precisa assinar um plano individual.</p></div>';
+    } else {
+      document.getElementById('assinatura').innerHTML =
+        '<div class="card ativo"><h2>✅ Plano ativo</h2><p>Plano <b>'+d.plano_nome+'</b> — R$ '+d.valor.toFixed(2).replace('.',',')+'/mês, válido até <b>'+d.vencimento+'</b>.</p></div>';
+    }
   } else if (d.plano) {
     document.getElementById('assinatura').innerHTML =
       '<div class="card"><h2>Plano '+d.plano_nome+'</h2><p>Status: <b>'+d.status+'</b> — válido até '+d.vencimento+'. Faça um novo pagamento para renovar.</p></div>';
@@ -79,6 +97,19 @@ async function carregar(){
   } else if (pd.modo_teste) {
     mostrar('MODO DE TESTE ligado: os Pix gerados aqui são fictícios e não cobram nada de verdade.', 'aviso');
   }
+}
+
+async function vincularEscola(botao){
+  var codigo = document.getElementById('codigoVincular').value.trim();
+  if (!codigo) { mostrar('Digite o código da sua escola ou cursinho.', 'erro'); return; }
+  botao.disabled = true; botao.textContent = 'Vinculando...';
+  var r = await fetch('/api/vincular-escola', {method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+token()}, body: JSON.stringify({codigo: codigo, tipo: document.getElementById('tipoVincular').value})});
+  var d = await r.json();
+  botao.disabled = false; botao.textContent = 'Vincular código à minha conta';
+  if (d.erro) { mostrar(d.erro, 'erro'); return; }
+  localStorage.setItem('bp_usuario', JSON.stringify(d.usuario));
+  mostrar('Código vinculado! Você entrou pelo pacote da escola ' + d.escola.nome + ' (válido até ' + d.escola.fim + '). Já pode usar o site sem assinar um plano.', 'ok');
+  carregar();
 }
 
 async function assinar(plano, botao){

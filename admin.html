@@ -56,6 +56,22 @@ input{width:100%;padding:11px;border:2px solid #e2e8f0;border-radius:8px;font-si
 <button class="btn" onclick="adicionarFamiliar()">Adicionar à família</button>
 <div id="listaFamilia" style="margin-top:12px"></div></div>
 
+<div class="card"><h3>🏫 Escolas e cursinhos — código por escola</h3>
+<p style="font-size:13px;color:#64748b;margin-top:6px">A escola paga um pacote fechado e os professores e alunos dela entram sem pagar individualmente, com um código (ex.: SERMAIS-2027). Você cria o código, cola a lista de e-mails liberados e cada um cria a própria conta com a própria senha no /cadastro. Você nunca cria senha para ninguém e nunca vê senha de ninguém aqui.</p>
+<label for="escNome">Nome da escola ou do cursinho</label>
+<input id="escNome" type="text" placeholder="ex.: Colégio Ser Mais">
+<label for="escTipo">Tipo</label>
+<select id="escTipo" style="width:100%;padding:11px;border:2px solid #e2e8f0;border-radius:8px;font-size:14px"><option value="cursinho">Cursinho</option><option value="escola">Escola</option></select>
+<label for="escPacote">Pacote (limites já vêm do pacote — só mude se a escola negociar diferente)</label>
+<select id="escPacote" style="width:100%;padding:11px;border:2px solid #e2e8f0;border-radius:8px;font-size:14px"><option value="Pequeno">Pequeno — Escola: 10 prof. / 150 alunos / 6 turmas / 150 redações por mês · Cursinho: 8 prof. / 120 alunos / 4 turmas / 240 redações por mês</option><option value="Médio" selected>Médio — Escola: 20 prof. / 400 alunos / 16 turmas / 400 redações por mês · Cursinho: 15 prof. / 300 alunos / 10 turmas / 600 redações por mês</option><option value="Grande">Grande — Escola: 40 prof. / 900 alunos / 36 turmas / 900 redações por mês · Cursinho: 25 prof. / 600 alunos / 20 turmas / 1200 redações por mês</option></select>
+<label for="escPrazo">Prazo do pacote</label>
+<select id="escPrazo" style="width:100%;padding:11px;border:2px solid #e2e8f0;border-radius:8px;font-size:14px"><option value="3">3 meses (sem desconto)</option><option value="6" selected>6 meses (10% de desconto na mensalidade)</option><option value="12">12 meses (20% de desconto na mensalidade)</option></select>
+<label for="escCodigo">Código (opcional — em branco, o código é criado pelo nome, ex.: SERMAIS-2027)</label>
+<input id="escCodigo" type="text" placeholder="ex.: SERMAIS-2027">
+<button class="btn" onclick="criarEscola()">Criar código da escola</button>
+<div id="listaEscolas" style="margin-top:12px"></div>
+<div id="detalheEscola" style="margin-top:12px"></div></div>
+
 <div class="card"><h3>📝 Redações pendentes de correção</h3>
 <p style="font-size:13px;color:#64748b;margin-top:6px">Quando um aluno logado entrega uma prova com redação, ela entra aqui. A correção é da IA: a redação só é corrigida quando o aluno envia a foto da folha. Se ficar pendente, é porque a IA ainda não corrigiu — sem chave configurada, erro na correção ou limite atingido. Não há corretor humano para pegar a fila.</p>
 <div id="listaRedacoes"></div></div>
@@ -88,6 +104,94 @@ function mostrarFamilia(familia){
     familia.map(function(x){ return '<tr><td>' + esc(x.nome || '—') + '</td><td>' + esc(x.email) + '</td><td>' + esc(x.adicionado_em || '') + '</td><td><button onclick="removerFamiliar(\'' + esc(x.email) + '\')">Remover</button></td></tr>'; }).join('') + '</table>'
     : '<p class="vazio">Ninguém da família cadastrado ainda — adicione o e-mail de quem você quer liberar.</p>';
 }
+async function criarEscola(){
+  const nome = document.getElementById('escNome').value.trim();
+  if (!nome) { alert('Digite o nome da escola ou do cursinho.'); return; }
+  const corpo = {nome: nome, tipo: document.getElementById('escTipo').value, pacote: document.getElementById('escPacote').value, prazo_meses: parseInt(document.getElementById('escPrazo').value, 10), codigo: document.getElementById('escCodigo').value.trim()};
+  const r = await fetch('/api/admin/escolas', {method: 'POST', headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token()}, body: JSON.stringify(corpo)});
+  const d = await r.json();
+  if (d.erro) { alert(d.erro); return; }
+  document.getElementById('escNome').value = '';
+  document.getElementById('escCodigo').value = '';
+  alert('Código criado: ' + d.escola.codigo + ' — válido até ' + d.escola.fim + '. Agora cole a lista de e-mails liberados em "Ver detalhes".');
+  mostrarEscolas(d.escolas);
+  verEscola(d.escola.codigo);
+}
+function mostrarEscolas(escolas){
+  const le = document.getElementById('listaEscolas');
+  if (!escolas || !escolas.length) { le.innerHTML = '<p class="vazio">Nenhuma escola ou cursinho com código ainda — crie o primeiro código acima.</p>'; return; }
+  le.innerHTML = '<table><tr><th>Código</th><th>Escola</th><th>Pacote</th><th>Válido até</th><th>Professores</th><th>Alunos</th><th>Status</th><th></th></tr>' +
+    escolas.map(function(x){
+      const status = !x.ativo ? 'Desativado' : (x.vigente ? 'Ativo' : 'Vencido em ' + esc(x.fim));
+      return '<tr><td><b>' + esc(x.codigo) + '</b></td><td>' + esc(x.nome) + '</td><td>' + esc(x.tipo === 'cursinho' ? 'Cursinho' : 'Escola') + ' ' + esc(x.pacote) + '</td><td>' + esc(x.fim) + '</td><td>' + x.professores + '/' + x.max_professores + ' (faltam ' + x.professores_restantes + ')</td><td>' + x.alunos + '/' + x.max_alunos + ' (faltam ' + x.alunos_restantes + ')</td><td>' + status + '</td><td><button onclick="verEscola(\'' + esc(x.codigo) + '\')">Ver detalhes</button> ' + (x.ativo ? '<button onclick="desativarEscola(\'' + esc(x.codigo) + '\')">Desativar</button>' : '<button onclick="ativarEscola(\'' + esc(x.codigo) + '\')">Ativar</button>') + '</td></tr>';
+    }).join('') + '</table>';
+}
+async function verEscola(codigo){
+  const r = await fetch('/api/admin/escolas/' + encodeURIComponent(codigo), {headers: {'Authorization': 'Bearer ' + token()}});
+  const d = await r.json();
+  if (d.erro) { alert(d.erro); return; }
+  const x = d.escola;
+  const de = document.getElementById('detalheEscola');
+  let html = '<h4 style="margin-top:8px">' + esc(x.nome) + ' — código ' + esc(x.codigo) + '</h4>'
+    + '<p style="font-size:13px;color:#64748b;margin-top:4px">' + (x.tipo === 'cursinho' ? 'Cursinho' : 'Escola') + ' ' + esc(x.pacote) + ' · ' + x.prazo_meses + ' meses · válido de ' + esc(x.inicio) + ' até ' + esc(x.fim) + ' · ' + (x.ativo ? (x.vigente ? 'Ativo' : 'Vencido') : 'Desativado') + '</p>'
+    + '<p style="font-size:13px;margin-top:4px">Professores: <b>' + x.professores + '/' + x.max_professores + '</b> (faltam ' + x.professores_restantes + ') · Alunos: <b>' + x.alunos + '/' + x.max_alunos + '</b> (faltam ' + x.alunos_restantes + ') · Turmas incluídas: ' + x.max_turmas + ' · Redações neste mês: <b>' + x.redacoes_usadas_mes + '/' + x.redacoes_mes + '</b></p>';
+  html += '<h4 style="margin-top:14px">Quem já entrou com o código</h4>';
+  html += x.quem_entrou.length ? '<table><tr><th>Nome</th><th>E-mail</th><th>Tipo</th></tr>' +
+    x.quem_entrou.map(function(u){ return '<tr><td>' + esc(u.nome) + '</td><td>' + esc(u.email) + '</td><td>' + esc(u.tipo_escola) + '</td></tr>'; }).join('') + '</table>'
+    : '<p class="vazio">Ninguém entrou com esse código ainda.</p>';
+  html += '<h4 style="margin-top:14px">E-mails liberados (lista da escola)</h4>'
+    + '<p style="font-size:13px;color:#64748b;margin-top:4px">Cole a lista que a escola enviou, um e-mail por linha. Pode escrever só o e-mail (vale o tipo escolhido abaixo) ou "e-mail,professor" / "e-mail,aluno" para misturar os tipos na mesma lista. Quem não estiver nesta lista não consegue criar conta com o código. Para tirar alguém, clique em Remover — se a pessoa já tinha conta, o acesso dela é bloqueado na hora.</p>'
+    + '<label for="emailsEscola">Colar lista de e-mails</label>'
+    + '<textarea id="emailsEscola" rows="5" style="width:100%;padding:11px;border:2px solid #e2e8f0;border-radius:8px;font-size:14px" placeholder="professor@escola.com,professor&#10;aluno1@escola.com,aluno&#10;aluno2@escola.com,aluno"></textarea>'
+    + '<label for="tipoPadraoEscola">Tipo desta lista (quando a linha não diz o tipo)</label>'
+    + '<select id="tipoPadraoEscola" style="width:100%;padding:11px;border:2px solid #e2e8f0;border-radius:8px;font-size:14px"><option value="aluno">Aluno(a)</option><option value="professor">Professor(a)</option></select>'
+    + '<button class="btn" onclick="adicionarEmails(\'' + esc(x.codigo) + '\')">Adicionar e-mails à lista</button>';
+  html += x.lista_liberada.length ? '<table style="margin-top:12px"><tr><th>E-mail</th><th>Tipo</th><th>Já entrou?</th><th></th></tr>' +
+    x.lista_liberada.map(function(e){ return '<tr><td>' + esc(e.email) + '</td><td>' + esc(e.tipo) + '</td><td>' + (e.entrou ? 'Sim — ' + esc(e.nome) : 'Ainda não') + '</td><td><button onclick="removerEmailEscola(\'' + esc(x.codigo) + '\', \'' + esc(e.email) + '\')">Remover</button></td></tr>'; }).join('') + '</table>'
+    : '<p class="vazio">Nenhum e-mail liberado ainda — cole a lista acima.</p>';
+  de.innerHTML = html;
+  de.scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+async function recarregarEscolas(){
+  const r = await fetch('/api/admin/escolas', {headers: {'Authorization': 'Bearer ' + token()}});
+  const d = await r.json();
+  if (!d.erro) { mostrarEscolas(d.escolas); }
+}
+async function adicionarEmails(codigo){
+  const texto = document.getElementById('emailsEscola').value;
+  if (!texto.trim()) { alert('Cole a lista de e-mails primeiro.'); return; }
+  const r = await fetch('/api/admin/escolas/' + encodeURIComponent(codigo) + '/emails', {method: 'POST', headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token()}, body: JSON.stringify({emails: texto, tipo_padrao: document.getElementById('tipoPadraoEscola').value})});
+  const d = await r.json();
+  if (d.erro) { alert(d.erro); return; }
+  let msg = d.adicionados.length + ' e-mail(s) adicionado(s) à lista.';
+  if (d.problemas.length) { msg += '\nNão entraram (' + d.problemas.length + '):\n' + d.problemas.join('\n'); }
+  alert(msg);
+  document.getElementById('emailsEscola').value = '';
+  await recarregarEscolas();
+  verEscola(codigo);
+}
+async function removerEmailEscola(codigo, email){
+  if (!confirm('Tirar ' + email + ' da lista da escola ' + codigo + '? Se essa pessoa já tinha conta, o acesso dela é bloqueado na hora.')) { return; }
+  const r = await fetch('/api/admin/escolas/' + encodeURIComponent(codigo) + '/emails/' + encodeURIComponent(email), {method: 'DELETE', headers: {'Authorization': 'Bearer ' + token()}});
+  const d = await r.json();
+  if (d.erro) { alert(d.erro); return; }
+  verEscola(codigo);
+}
+async function desativarEscola(codigo){
+  if (!confirm('Desativar o código ' + codigo + '? Todo mundo dessa escola perde o acesso pelo código e volta a precisar de assinatura.')) { return; }
+  const r = await fetch('/api/admin/escolas/' + encodeURIComponent(codigo) + '/desativar', {method: 'POST', headers: {'Authorization': 'Bearer ' + token()}});
+  const d = await r.json();
+  if (d.erro) { alert(d.erro); return; }
+  await recarregarEscolas();
+  verEscola(codigo);
+}
+async function ativarEscola(codigo){
+  const r = await fetch('/api/admin/escolas/' + encodeURIComponent(codigo) + '/ativar', {method: 'POST', headers: {'Authorization': 'Bearer ' + token()}});
+  const d = await r.json();
+  if (d.erro) { alert(d.erro); return; }
+  await recarregarEscolas();
+  verEscola(codigo);
+}
 async function carregar(){
   const u = JSON.parse(localStorage.getItem('bp_usuario') || 'null');
   if (!u) { window.location.href = '/login'; return; }
@@ -106,6 +210,7 @@ async function carregar(){
   document.getElementById('iaCorrigidasMes').textContent = d.corretor_ia.corrigidas_mes + ' redações';
   document.getElementById('iaChave').textContent = d.corretor_ia.chave_configurada ? 'Sim — IA pronta para corrigir' : 'Não — configure a OPENAI_API_KEY no Render';
   mostrarFamilia(d.familia);
+  mostrarEscolas(d.escolas || []);
   const lr = document.getElementById('listaRedacoes');
   lr.innerHTML = d.redacoes.length ? '<table><tr><th>Aluno</th><th>Tema</th><th>Prova</th><th>Data</th><th>Motivo</th></tr>' +
     d.redacoes.map(function(x){ return '<tr><td>' + esc(x.nome) + '</td><td>' + esc(x.tema) + '</td><td>' + esc(x.titulo_prova) + '</td><td>' + esc(x.data) + '</td><td>' + esc(x.motivo || 'Aguardando a IA corrigir (foto da redação ainda não enviada).') + '</td></tr>'; }).join('') + '</table>'

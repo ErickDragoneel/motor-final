@@ -41,6 +41,7 @@ ADMINISTRADORES (2 logins principais):
   depois do primeiro login.
 """
 import base64
+import calendar
 import hashlib
 import hmac
 import json
@@ -48,6 +49,7 @@ import os
 import secrets
 import time
 import uuid
+from datetime import date as _date
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -56,6 +58,7 @@ ARQ_HISTORICO = BASE_DIR / "historico.json"
 ARQ_REDACOES = BASE_DIR / "redacoes.json"
 ARQ_REDACOES_CORRIGIDAS = BASE_DIR / "redacoes_corrigidas.json"
 ARQ_FAMILIA = BASE_DIR / "familia.json"
+ARQ_ESCOLAS = BASE_DIR / "escolas.json"
 # corretores.json (versao anterior, lista de corretores humanos)
 # nao e mais usado: o corretor e uma IA, nao ha contratacao humana.
 
@@ -170,6 +173,10 @@ def _publico(usuario):
         "nome": usuario["nome"],
         "email": usuario["email"],
         "papel": usuario["papel"],
+        # Codigo da escola/cursinho vinculado a conta (vazio quando
+        # a conta nao veio de nenhum pacote de escola).
+        "codigo_escola": usuario.get("codigo_escola", ""),
+        "tipo_escola": usuario.get("tipo_escola", ""),
     }
 
 
@@ -441,3 +448,593 @@ def remover_familia(email):
         return False
     _salvar_familia(nova)
     return True
+
+# ------------------------------------------------------------------ escolas
+# ESCOLAS E CURSINHOS - CODIGO POR ESCOLA (v4, 10/12/2026, SEM criar v5):
+# O mesmo padrao da familia (lista em JSON local, cadastro pelo
+# painel de admin, sem senha de ninguem no painel), mas com pacote
+# fechado: a escola/cursinho paga um valor fechado pelo pacote e
+# os professores e alunos dela entram sem pagar individualmente,
+# usando um CODIGO (ex.: SERMAIS-2027) e o proprio e-mail.
+#
+# Como funciona, em 3 passos:
+# 1. O Erick cria o codigo no painel (/admin): nome da escola,
+#    tipo (escola/cursinho), pacote (Pequeno/Medio/Grande) e prazo
+#    (3, 6 ou 12 meses). Os limites (max. professores, max. alunos,
+#    max. turmas, redacoes/mes) ja vem preenchidos do pacote, e o
+#    Erick pode ajustar se a escola negociar diferente. A validade
+#    e calculada sozinha: fim = inicio + prazo.
+# 2. A escola manda a lista de e-mails. O Erick cola a lista no
+#    painel (um e-mail por linha, com o tipo de cada um: professor
+#    ou aluno) e esses e-mails ficam LIBERADOS naquele codigo.
+# 3. Cada professor/aluno cria a PROPRIA conta no /cadastro, com a
+#    PROPRIA senha, digitando o codigo da escola. A conta so e
+#    criada se o e-mail estiver na lista liberada daquele codigo
+#    e ainda houver vaga no limite do pacote. O Erick NUNCA cria
+#    senha para ninguem e NUNCA ve senha de ninguem no painel.
+#
+# Depois da beta (a partir de 17/12/2026), quem entrou pelo codigo
+# usa o site sem pagar, enquanto o pacote estiver dentro do prazo
+# e o e-mail continuar na lista: se o pacote vencer, se o Erick
+# desativar o codigo ou se o e-mail for removido da lista, o
+# acesso e bloqueado e a pessoa volta a precisar de assinatura
+# (o portao pos-beta em app.py confere isso a cada acesso).
+# Os dados ficam em escolas.json (JSON local, como familia.json).
+# Precos dos pacotes e limites padrao: ver o documento
+# pacotes-escola-cursinho.md (08/12/2026). Nenhum dado de escola
+# foi inventado aqui: os limites abaixo sao os da tabela.
+PACOTES_PADRAO = {
+    # (tipo, pacote): limites incluidos no pacote.
+    ("escola", "Pequeno"): {"max_professores": 10, "max_alunos": 150,
+                            "max_turmas": 6, "redacoes_mes": 150},
+    ("escola", "Médio"): {"max_professores": 20, "max_alunos": 400,
+                          "max_turmas": 16, "redacoes_mes": 400},
+    ("escola", "Grande"): {"max_professores": 40, "max_alunos": 900,
+                           "max_turmas": 36, "redacoes_mes": 900},
+    ("cursinho", "Pequeno"): {"max_professores": 8, "max_alunos": 120,
+                              "max_turmas": 4, "redacoes_mes": 240},
+    ("cursinho", "Médio"): {"max_professores": 15, "max_alunos": 300,
+                            "max_turmas": 10, "redacoes_mes": 600},
+    ("cursinho", "Grande"): {"max_professores": 25, "max_alunos": 600,
+                             "max_turmas": 20, "redacoes_mes": 1200},
+}
+TIPOS_ESCOLA = ("escola", "cursinho")
+PACOTES_ESCOLA = ("Pequeno", "Médio", "Grande")
+PRAZOS_MESES = (3, 6, 12)
+TIPOS_PESSOA = ("professor", "aluno")
+
+
+def _hoje_escola():
+    """Data de hoje. So para TESTE: BETA_HOJE=AAAA-MM-DD simula
+    outra data (o mesmo gancho do bloqueio pos-beta em app.py).
+    Sem essa variavel, vale a data de verdade."""
+    teste = os.getenv("BETA_HOJE", "").strip()
+    if teste:
+        try:
+            return _date.fromisoformat(teste)
+        except ValueError:
+            pass
+    return _date.today()
+
+
+def _somar_meses(data, meses):
+    """Soma meses a uma data (ex.: 10/12/2026 + 6 meses =
+    10/06/2027). Se o dia nao existir no mes de destino (ex.: 31
+    de janeiro + 1 mes), usa o ultimo dia do mes."""
+    mes = data.month - 1 + meses
+    ano = data.year + mes // 12
+    mes = mes % 12 + 1
+    dia = min(data.day, calendar.monthrange(ano, mes)[1])
+    return _date(ano, mes, dia)
+
+
+def listar_escolas():
+    """Todas as escolas/cursinhos com codigo criado."""
+    return _carregar_json(ARQ_ESCOLAS, [])
+
+
+def _salvar_escolas(escolas):
+    _salvar_json(ARQ_ESCOLAS, escolas)
+
+
+def _normalizar_codigo(codigo):
+    """Codigo em maiusculas, sem espacos. So letras, numeros e
+    hifen, de 3 a 30 caracteres (ex.: SERMAIS-2027)."""
+    codigo = (codigo or "").strip().upper()
+    if not codigo:
+        return "", "Informe o codigo da escola (ex.: SERMAIS-2027)."
+    if len(codigo) < 3 or len(codigo) > 30:
+        return "", "O codigo precisa ter de 3 a 30 caracteres."
+    if not all(c.isalnum() or c == "-" for c in codigo):
+        return "", ("O codigo so pode ter letras, numeros e hifen "
+                    "(ex.: SERMAIS-2027).")
+    return codigo, None
+
+
+def _normalizar_tipo(tipo):
+    tipo = (tipo or "").strip().lower()
+    return tipo if tipo in TIPOS_ESCOLA else ""
+
+
+def _normalizar_pacote(pacote):
+    pacote = (pacote or "").strip()
+    # Aceita "medio"/"Medio" sem acento, mas guarda "Médio".
+    if pacote.lower().replace("é", "e") == "medio":
+        return "Médio"
+    if pacote in PACOTES_ESCOLA:
+        return pacote
+    return ""
+
+
+def buscar_escola(codigo):
+    """Devolve o registro da escola pelo codigo, ou None."""
+    codigo, _erro = _normalizar_codigo(codigo)
+    if not codigo:
+        return None
+    for e in listar_escolas():
+        if e.get("codigo", "").upper() == codigo:
+            return e
+    return None
+
+
+def criar_escola(nome, tipo, pacote, prazo_meses, limites=None):
+    """Cria o codigo de uma escola/cursinho. Devolve
+    (registro, erro). O erro e uma mensagem em portugues ou None.
+    Os limites (max. professores/alunos/turmas, redacoes/mes) ja
+    vem do pacote; `limites` (dicionario) so ajusta algum deles,
+    quando a escola negociar diferente."""
+    nome = (nome or "").strip()
+    if len(nome) < 2:
+        return None, "Informe o nome da escola ou do cursinho."
+    tipo = _normalizar_tipo(tipo)
+    if not tipo:
+        return None, "Tipo invalido: escolha escola ou cursinho."
+    pacote = _normalizar_pacote(pacote)
+    if not pacote:
+        return None, "Pacote invalido: escolha Pequeno, Médio ou Grande."
+    try:
+        prazo_meses = int(prazo_meses)
+    except (TypeError, ValueError):
+        return None, "Prazo invalido: escolha 3, 6 ou 12 meses."
+    if prazo_meses not in PRAZOS_MESES:
+        return None, "Prazo invalido: escolha 3, 6 ou 12 meses."
+    # O codigo e criado a partir do nome, se o Erick nao digitar
+    # um: ex.: "Colégio Ser Mais" -> "SERMAIS-2027". O Erick pode
+    # digitar o codigo que quiser no painel.
+    codigo = _gerar_codigo_sugerido(nome)
+    if buscar_escola(codigo):
+        return None, (f"Ja existe uma escola com o codigo {codigo}. "
+                      "Escolha outro codigo.")
+    limites_padrao = dict(PACOTES_PADRAO[(tipo, pacote)])
+    if limites:
+        for chave in ("max_professores", "max_alunos", "max_turmas",
+                      "redacoes_mes"):
+            if chave in limites and limites[chave] is not None:
+                try:
+                    limites_padrao[chave] = max(0, int(limites[chave]))
+                except (TypeError, ValueError):
+                    pass
+    hoje = _hoje_escola()
+    registro = {
+        "codigo": codigo,
+        "nome": nome,
+        "tipo": tipo,
+        "pacote": pacote,
+        "prazo_meses": prazo_meses,
+        "inicio": hoje.isoformat(),
+        "fim": _somar_meses(hoje, prazo_meses).isoformat(),
+        "max_professores": limites_padrao["max_professores"],
+        "max_alunos": limites_padrao["max_alunos"],
+        "max_turmas": limites_padrao["max_turmas"],
+        "redacoes_mes": limites_padrao["redacoes_mes"],
+        "ativo": True,
+        "criado_em": time.strftime("%Y-%m-%d %H:%M"),
+        "emails": [],
+    }
+    escolas = listar_escolas()
+    escolas.append(registro)
+    _salvar_escolas(escolas)
+    return registro, None
+
+
+def _gerar_codigo_sugerido(nome):
+    """Codigo sugerido a partir do nome: tira acentos e espacos,
+    fica so com letras e numeros, e acrescenta o ano.
+    Ex.: 'Colégio Ser Mais' -> 'SERMAIS-2027'."""
+    import unicodedata
+    sem_acento = "".join(
+        c for c in unicodedata.normalize("NFD", nome or "")
+        if unicodedata.category(c) != "Mn")
+    letras = "".join(c for c in sem_acento if c.isalnum()).upper()
+    # Sem o "COLEGIO" no inicio, para o codigo ficar curto.
+    for prefixo in ("COLEGIO", "ESCOLA", "CURSINHO", "CURSO"):
+        if letras.startswith(prefixo):
+            letras = letras[len(prefixo):]
+            break
+    letras = letras[:20] or "ESCOLA"
+    return f"{letras}-{_hoje_escola().year}"
+
+
+def criar_escola_com_codigo(nome, tipo, pacote, prazo_meses, codigo,
+                            limites=None):
+    """Igual a criar_escola, mas com o codigo digitado pelo Erick
+    no painel (em vez do codigo sugerido pelo nome)."""
+    nome = (nome or "").strip()
+    if len(nome) < 2:
+        return None, "Informe o nome da escola ou do cursinho."
+    tipo = _normalizar_tipo(tipo)
+    if not tipo:
+        return None, "Tipo invalido: escolha escola ou cursinho."
+    pacote = _normalizar_pacote(pacote)
+    if not pacote:
+        return None, "Pacote invalido: escolha Pequeno, Médio ou Grande."
+    try:
+        prazo_meses = int(prazo_meses)
+    except (TypeError, ValueError):
+        return None, "Prazo invalido: escolha 3, 6 ou 12 meses."
+    if prazo_meses not in PRAZOS_MESES:
+        return None, "Prazo invalido: escolha 3, 6 ou 12 meses."
+    codigo, erro_codigo = _normalizar_codigo(codigo)
+    if erro_codigo:
+        return None, erro_codigo
+    if buscar_escola(codigo):
+        return None, (f"Ja existe uma escola com o codigo {codigo}. "
+                      "Escolha outro codigo.")
+    limites_padrao = dict(PACOTES_PADRAO[(tipo, pacote)])
+    if limites:
+        for chave in ("max_professores", "max_alunos", "max_turmas",
+                      "redacoes_mes"):
+            if chave in limites and limites[chave] is not None:
+                try:
+                    limites_padrao[chave] = max(0, int(limites[chave]))
+                except (TypeError, ValueError):
+                    pass
+    hoje = _hoje_escola()
+    registro = {
+        "codigo": codigo,
+        "nome": nome,
+        "tipo": tipo,
+        "pacote": pacote,
+        "prazo_meses": prazo_meses,
+        "inicio": hoje.isoformat(),
+        "fim": _somar_meses(hoje, prazo_meses).isoformat(),
+        "max_professores": limites_padrao["max_professores"],
+        "max_alunos": limites_padrao["max_alunos"],
+        "max_turmas": limites_padrao["max_turmas"],
+        "redacoes_mes": limites_padrao["redacoes_mes"],
+        "ativo": True,
+        "criado_em": time.strftime("%Y-%m-%d %H:%M"),
+        "emails": [],
+    }
+    escolas = listar_escolas()
+    escolas.append(registro)
+    _salvar_escolas(escolas)
+    return registro, None
+
+
+def _mudar_ativo_escola(codigo, ativo):
+    """Ativa ou desativa um codigo. Desativar bloqueia o acesso de
+    todo mundo daquela escola (o portao pos-beta confere isso).
+    Devolve (registro, erro)."""
+    escola = buscar_escola(codigo)
+    if not escola:
+        return None, "Codigo nao encontrado."
+    escolas = listar_escolas()
+    for e in escolas:
+        if e.get("codigo", "").upper() == escola["codigo"]:
+            e["ativo"] = bool(ativo)
+            escola = e
+    _salvar_escolas(escolas)
+    return escola, None
+
+
+def desativar_escola(codigo):
+    return _mudar_ativo_escola(codigo, False)
+
+
+def ativar_escola(codigo):
+    return _mudar_ativo_escola(codigo, True)
+
+
+def escola_vigente(escola, hoje=None):
+    """True quando o codigo esta ativo E dentro do prazo.
+    O prazo vale ate a data de fim, inclusive."""
+    if not escola or not escola.get("ativo"):
+        return False
+    hoje = hoje or _hoje_escola()
+    fim = escola.get("fim", "")
+    try:
+        return _date.fromisoformat(fim) >= hoje
+    except ValueError:
+        return False
+
+
+def _email_valido(email):
+    email = (email or "").strip().lower()
+    return "@" in email and "." in email.split("@")[-1]
+
+
+def _parse_linha_email(linha, tipo_padrao):
+    """Uma linha da lista colada pelo Erick: 'email' ou
+    'email,tipo' ou 'email;tipo', onde tipo e professor ou aluno.
+    Sem tipo na linha, vale o tipo padrao da lista. Devolve
+    (email, tipo, erro)."""
+    partes = [p.strip() for p in
+              (linha or "").replace(";", ",").split(",") if p.strip()]
+    if not partes:
+        return None, None, "linha vazia"
+    email = partes[0].lower()
+    if not _email_valido(email):
+        return None, None, f"e-mail invalido: {partes[0]}"
+    tipo = tipo_padrao
+    if len(partes) > 1:
+        tipo = partes[1].lower()
+        if tipo not in TIPOS_PESSOA:
+            return None, None, (f"tipo invalido em {email}: use "
+                                "professor ou aluno")
+    if tipo not in TIPOS_PESSOA:
+        tipo = "aluno"
+    return email, tipo, None
+
+
+def adicionar_emails_escola(codigo, texto, tipo_padrao="aluno"):
+    """Cadastra os e-mails liberados de uma escola, de uma vez:
+    o Erick cola a lista (um e-mail por linha) no painel. Cada
+    linha pode ser 'email' ou 'email,professor' / 'email,aluno'.
+    Aceita tambem uma lista de strings ou de dicionarios
+    {email, tipo}. Devolve (adicionados, problemas, escola):
+    adicionados e a lista de registros novos; problemas e a lista
+    de linhas recusadas com o motivo (duplicado, invalido)."""
+    escola = buscar_escola(codigo)
+    if not escola:
+        return [], ["Codigo nao encontrado."], None
+    if isinstance(texto, str):
+        linhas = texto.splitlines()
+    elif isinstance(texto, (list, tuple)):
+        linhas = []
+        for item in texto:
+            if isinstance(item, dict):
+                email = (item.get("email") or "").strip()
+                tipo = (item.get("tipo") or tipo_padrao).strip()
+                linhas.append(f"{email},{tipo}" if email else "")
+            else:
+                linhas.append(str(item))
+    else:
+        return [], ["Lista de e-mails invalida."], escola
+    tipo_padrao = (tipo_padrao or "aluno").strip().lower()
+    if tipo_padrao not in TIPOS_PESSOA:
+        tipo_padrao = "aluno"
+    ja = {e.get("email", "").lower() for e in escola.get("emails", [])}
+    adicionados = []
+    problemas = []
+    for linha in linhas:
+        linha = (linha or "").strip()
+        if not linha:
+            continue
+        email, tipo, erro = _parse_linha_email(linha, tipo_padrao)
+        if erro:
+            problemas.append(erro)
+            continue
+        if email in ja:
+            problemas.append(f"{email}: ja estava na lista")
+            continue
+        registro = {
+            "email": email,
+            "tipo": tipo,
+            "adicionado_em": time.strftime("%Y-%m-%d %H:%M"),
+        }
+        escola.setdefault("emails", []).append(registro)
+        ja.add(email)
+        adicionados.append(registro)
+    if adicionados:
+        escolas = listar_escolas()
+        for e in escolas:
+            if e.get("codigo", "").upper() == escola["codigo"]:
+                e["emails"] = escola["emails"]
+        _salvar_escolas(escolas)
+    return adicionados, problemas, escola
+
+
+def remover_email_escola(codigo, email):
+    """Tira um e-mail da lista liberada da escola. Se a pessoa ja
+    tinha criado conta com o codigo, o acesso dela e bloqueado na
+    hora (o portao confere se o e-mail continua na lista). Devolve
+    True quando removeu alguem, False quando nao estava na lista."""
+    escola = buscar_escola(codigo)
+    if not escola:
+        return False
+    email = (email or "").strip().lower()
+    nova = [e for e in escola.get("emails", [])
+            if e.get("email", "").lower() != email]
+    if len(nova) == len(escola.get("emails", [])):
+        return False
+    escolas = listar_escolas()
+    for e in escolas:
+        if e.get("codigo", "").upper() == escola["codigo"]:
+            e["emails"] = nova
+    _salvar_escolas(escolas)
+    return True
+
+
+def usuarios_da_escola(codigo):
+    """Contas que entraram com o codigo (publicas, sem senha)."""
+    codigo, _erro = _normalizar_codigo(codigo)
+    if not codigo:
+        return []
+    return [_publico(u) for u in _carregar_usuarios()
+            if (u.get("codigo_escola") or "").upper() == codigo]
+
+
+def contar_entradas(escola):
+    """Quantos professores e alunos ja entraram com o codigo.
+    Devolve (n_professores, n_alunos)."""
+    codigo = (escola or {}).get("codigo", "")
+    prof = 0
+    alunos = 0
+    for u in usuarios_da_escola(codigo):
+        if u.get("tipo_escola") == "professor":
+            prof += 1
+        else:
+            alunos += 1
+    return prof, alunos
+
+
+def validar_cadastro_escola(codigo, email, tipo):
+    """Confere se um e-mail pode criar conta com o codigo.
+    Devolve (escola, erro). O erro e uma mensagem em portugues
+    ou None quando pode entrar. Recusa quando: o codigo nao
+    existe, esta desativado, venceu, o e-mail nao esta na lista
+    liberada, o tipo nao bate com o da lista, ou o limite de
+    professores/alunos do pacote ja foi atingido."""
+    email = (email or "").strip().lower()
+    tipo = (tipo or "").strip().lower()
+    if tipo not in TIPOS_PESSOA:
+        return None, "Escolha se voce e professor ou aluno."
+    escola = buscar_escola(codigo)
+    if not escola:
+        return None, ("Codigo nao encontrado. Confira o codigo com "
+                      "a sua escola ou cursinho.")
+    if not escola.get("ativo"):
+        return None, ("Esse codigo esta desativado. Fale com a sua "
+                      "escola ou cursinho.")
+    if not escola_vigente(escola):
+        return None, ("O pacote dessa escola venceu em "
+                      f"{escola.get('fim', '')}. Fale com a sua "
+                      "escola ou cursinho para renovar.")
+    liberado = None
+    for e in escola.get("emails", []):
+        if e.get("email", "").lower() == email:
+            liberado = e
+            break
+    if not liberado:
+        return None, ("Seu e-mail nao esta na lista liberada dessa "
+                      "escola. Fale com a coordenacao para incluir "
+                      "o seu e-mail na lista do codigo.")
+    if liberado.get("tipo") != tipo:
+        return None, (f"Seu e-mail esta liberado como "
+                      f"{liberado.get('tipo')} nessa escola. "
+                      f"Entre como {liberado.get('tipo')}.")
+    n_prof, n_alunos = contar_entradas(escola)
+    if tipo == "professor" and n_prof >= escola.get("max_professores", 0):
+        return None, ("O pacote dessa escola ja atingiu o limite de "
+                      f"{escola.get('max_professores')} professores. "
+                      "Fale com a coordenacao.")
+    if tipo == "aluno" and n_alunos >= escola.get("max_alunos", 0):
+        return None, ("O pacote dessa escola ja atingiu o limite de "
+                      f"{escola.get('max_alunos')} alunos. Fale com "
+                      "a coordenacao.")
+    return escola, None
+
+
+def vincular_usuario_escola(user_id, codigo, tipo):
+    """Grava o codigo e o tipo na conta do usuario (depois do
+    cadastro com o codigo, ou da vinculacao de uma conta que ja
+    existia). Devolve True quando vinculou."""
+    escola = buscar_escola(codigo)
+    if not escola:
+        return False
+    tipo = (tipo or "").strip().lower()
+    if tipo not in TIPOS_PESSOA:
+        return False
+    usuarios = _carregar_usuarios()
+    for u in usuarios:
+        if u.get("id") == user_id:
+            u["codigo_escola"] = escola["codigo"]
+            u["tipo_escola"] = tipo
+            _salvar_usuarios(usuarios)
+            return True
+    return False
+
+
+def escola_do_usuario(usuario):
+    """A escola do codigo vinculado a conta, ou None."""
+    if not usuario:
+        return None
+    codigo = (usuario.get("codigo_escola") or "").strip()
+    if not codigo:
+        return None
+    return buscar_escola(codigo)
+
+
+def acesso_escola_ativo(usuario):
+    """True quando a conta entrou por um codigo de escola e o
+    acesso ainda vale: codigo ativo, dentro do prazo, e o e-mail
+    da conta continua na lista liberada da escola. E o que o
+    portao pos-beta confere (junto com admin, familia e
+    assinatura ativa)."""
+    if not usuario:
+        return False
+    escola = escola_do_usuario(usuario)
+    if not escola:
+        return False
+    if not escola_vigente(escola):
+        return False
+    email = (usuario.get("email") or "").strip().lower()
+    return any(e.get("email", "").lower() == email
+               for e in escola.get("emails", []))
+
+
+def contar_redacoes_escola_mes(codigo, mes=None):
+    """Quantas redacoes a IA ja corrigiu neste mes para os membros
+    da escola (soma de todos os professores e alunos do codigo).
+    Serve para conferir o limite de redacoes/mes do pacote."""
+    mes = mes or time.strftime("%Y-%m")
+    ids = {u.get("id") for u in usuarios_da_escola(codigo)}
+    if not ids:
+        return 0
+    corrigidas = _carregar_json(ARQ_REDACOES_CORRIGIDAS, [])
+    return len([r for r in corrigidas
+                if r.get("mes") == mes and r.get("user_id") in ids])
+
+
+def resumo_escola(codigo):
+    """Tudo que o painel de admin mostra de uma escola: codigo,
+    validade, quantos professores/alunos ja entraram e quantos
+    faltam no limite, quem entrou, quem esta na lista liberada
+    (e se ja entrou), e quantas redacoes do mes ja foram usadas.
+    Nunca inclui senha de ninguem."""
+    escola = buscar_escola(codigo)
+    if not escola:
+        return None
+    n_prof, n_alunos = contar_entradas(escola)
+    entraram = {u.get("email", "").lower(): u
+                for u in usuarios_da_escola(escola["codigo"])}
+    liberados = []
+    for e in escola.get("emails", []):
+        quem = entraram.get(e.get("email", "").lower())
+        liberados.append({
+            "email": e.get("email", ""),
+            "tipo": e.get("tipo", ""),
+            "adicionado_em": e.get("adicionado_em", ""),
+            "entrou": bool(quem),
+            "nome": quem.get("nome", "") if quem else "",
+        })
+    redacoes_usadas = contar_redacoes_escola_mes(escola["codigo"])
+    return {
+        "codigo": escola["codigo"],
+        "nome": escola["nome"],
+        "tipo": escola["tipo"],
+        "pacote": escola["pacote"],
+        "prazo_meses": escola.get("prazo_meses"),
+        "inicio": escola.get("inicio"),
+        "fim": escola.get("fim"),
+        "ativo": bool(escola.get("ativo")),
+        "vigente": escola_vigente(escola),
+        "max_professores": escola.get("max_professores"),
+        "max_alunos": escola.get("max_alunos"),
+        "max_turmas": escola.get("max_turmas"),
+        "redacoes_mes": escola.get("redacoes_mes"),
+        "redacoes_usadas_mes": redacoes_usadas,
+        "professores": n_prof,
+        "alunos": n_alunos,
+        "professores_restantes": max(
+            0, escola.get("max_professores", 0) - n_prof),
+        "alunos_restantes": max(
+            0, escola.get("max_alunos", 0) - n_alunos),
+        "emails_liberados": len(escola.get("emails", [])),
+        "quem_entrou": sorted(
+            usuarios_da_escola(escola["codigo"]),
+            key=lambda u: (u.get("tipo_escola", ""), u.get("nome", ""))),
+        "lista_liberada": liberados,
+        "criado_em": escola.get("criado_em", ""),
+    }
