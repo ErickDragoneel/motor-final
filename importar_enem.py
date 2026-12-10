@@ -54,6 +54,11 @@ AREAS = {
     "linguagens e códigos": "Linguagens e Códigos",
     "ciências humanas": "Ciências Humanas",
     "ciências da natureza": "Ciências da Natureza",
+    # A API enem.dev devolve também estes nomes (com hífen, sem acento).
+    "ciencias-humanas": "Ciências Humanas",
+    "ciencias-natureza": "Ciências da Natureza",
+    "ciencias humanas": "Ciências Humanas",
+    "ciencias natureza": "Ciências da Natureza",
 }
 
 
@@ -62,6 +67,8 @@ def _imagens_da_questao(q):
     urls = []
     for texto in (q.get("context") or "",):
         for url in re.findall(r"!\[.*?\]\((https?://[^)\s]+)\)", texto):
+            if "broken-image" in url:
+                continue  # placeholder da API, não é imagem da questão
             if url not in urls:
                 urls.append(url)
     for arq in q.get("files") or []:
@@ -71,9 +78,11 @@ def _imagens_da_questao(q):
     for alt in q.get("alternatives") or []:
         if isinstance(alt, dict) and alt.get("file"):
             url = str(alt["file"])
+            if "broken-image" in url:
+                continue
             if url not in urls:
                 urls.append(url)
-    return urls
+    return [u for u in urls if "broken-image" not in u]
 
 
 def normalizar(q):
@@ -185,9 +194,14 @@ def main():
     for ano in anos:
         print(f"Baixando ENEM {ano}...")
         lote = baixar_ano(ano, maximo=args.max_por_ano or None)
-        novas = [q for q in lote if q["id"] not in vistos]
-        for q in novas:
-            vistos.add(q["id"])
+        novas = []
+        for q in lote:
+            # A API devolve a mesma questão 2x em alguns anos (índices
+            # 50/100/150) — dedup também dentro do lote, não só contra
+            # o arquivo existente.
+            if q["id"] not in vistos:
+                vistos.add(q["id"])
+                novas.append(q)
         existentes.extend(novas)
         total_novas += len(novas)
         print(f"  {ano}: {len(lote)} válidas, {len(novas)} novas.")

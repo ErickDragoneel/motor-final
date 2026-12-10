@@ -11,7 +11,13 @@ select,input{width:100%;padding:12px;border:2px solid #e2e8f0;border-radius:8px}
 .btn{width:100%;padding:16px;background:#4f46e5;color:white;border:none;border-radius:10px;margin-top:20px;font-weight:800;cursor:pointer}
 .btn:disabled{background:#94a3b8;cursor:not-allowed}
 .btn-verde{background:#16a34a}
+.qtd-rapida{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.qtd-rapida button{flex:1;min-width:52px;padding:10px 6px;background:#eef2ff;color:#4f46e5;border:2px solid #c7d2fe;border-radius:8px;font-weight:800;cursor:pointer;font-size:14px}
+.qtd-rapida button:hover{background:#4f46e5;color:#fff}
+.qtd-rapida button.ativo{background:#4f46e5;color:#fff}
 #progresso{display:none;background:#eff6ff;padding:14px;border-radius:10px;margin-top:20px;border:1px solid #bfdbfe;font-size:14px;line-height:1.6}
+.bp-barra{height:18px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin:10px 0 4px}
+.bp-barra>div{height:100%;background:#4f46e5;width:0%;transition:width .5s}
 .questao{background:#f8fafc;border:2px solid #e2e8f0;border-radius:14px;padding:20px;margin-top:18px}
 .questao h3{font-size:16px;margin-bottom:8px}
 .questao .area{font-size:12px;font-weight:900;color:#4f46e5;text-transform:uppercase;letter-spacing:1px}
@@ -41,6 +47,7 @@ footer a{color:#facc15;text-decoration:none;font-weight:bold}
 <select id="modo" onchange="verificaModo()">
 <option value="simulado">Simulado por matéria</option>
 <option value="enem_real">📚 Simulado com questões reais do ENEM</option>
+<option value="redacao">📝 Só Redação — proposta + correção por foto (nota 0–1000)</option>
 <option value="dia1" selected>🔥 ENEM Completo — 1º Dia (90 questões + Redação)</option>
 <option value="dia2">🔥 ENEM Completo — 2º Dia (90 questões)</option>
 <option value="completo">🔥 ENEM Completo — 2 Dias (180 questões + Redação)</option>
@@ -50,14 +57,33 @@ footer a{color:#facc15;text-decoration:none;font-weight:bold}
 <label>Matéria</label><select id="materia"><option>Português</option><option>Matemática</option><option>História</option><option>Geografia</option><option>Física</option><option>Química</option><option>Biologia</option><option>Inglês</option><option>Redação</option></select>
 <label>Sua Turma</label><select id="nivel"><option>Fundamental II</option><option selected>Ensino Médio</option><option>EJA</option></select>
 <label>Quantidade</label><input type="number" id="quantidade" value="10" min="1" max="60">
+<div class="qtd-rapida" id="qtdRapida">
+<button type="button" onclick="qtdRapida('quantidade',5,this)">5</button>
+<button type="button" onclick="qtdRapida('quantidade',10,this)">10</button>
+<button type="button" onclick="qtdRapida('quantidade',15,this)">15</button>
+<button type="button" onclick="qtdRapida('quantidade',20,this)">20</button>
+<button type="button" onclick="qtdRapida('quantidade',30,this)">30</button>
+</div>
 <label>Tema (opcional)</label><input id="tema" placeholder="Ex: Geometria">
+</div>
+
+<div id="areaRedacao" style="display:none">
+<label>Tema da redação (opcional)</label><input id="temaRedacao" placeholder="Ex: Saúde mental dos jovens — deixe em branco para sortear um tema atual">
+<p style="font-size:13px;color:#64748b;margin-top:6px">Só redação, sem questões objetivas: o site gera a proposta com o tema (ou sorteia um tema atual), você escreve à mão, tira uma foto da folha e envia para correção, com nota ENEM de 0 a 1000.</p>
 </div>
 
 <div id="areaEnemReal" style="display:none">
 <label>Área</label><select id="areaEnem"><option value="todas">Todas as áreas</option><option value="linguagens">Linguagens e Códigos</option><option value="humanas">Ciências Humanas</option><option value="natureza">Ciências da Natureza</option><option value="matematica">Matemática</option></select>
 <label>Ano</label><select id="anoEnem"><option value="0">Todos os anos (2009–2023)</option><option>2023</option><option>2022</option><option>2021</option><option>2020</option><option>2019</option><option>2018</option><option>2017</option><option>2016</option><option>2015</option><option>2014</option><option>2013</option><option>2012</option><option>2011</option><option>2010</option><option>2009</option></select>
 <label>Quantidade</label><input type="number" id="quantidadeEnem" value="10" min="1" max="45">
-<p style="font-size:12px;color:#64748b;margin-top:6px">Questões reais do ENEM, com gabarito oficial do INEP — sem gerar com IA. O banco começa com 5 questões de 2023; rode <b>importar_enem.py</b> para baixar 2009–2023 completo.</p>
+<div class="qtd-rapida" id="qtdRapidaEnem">
+<button type="button" onclick="qtdRapida('quantidadeEnem',5,this)">5</button>
+<button type="button" onclick="qtdRapida('quantidadeEnem',10,this)">10</button>
+<button type="button" onclick="qtdRapida('quantidadeEnem',15,this)">15</button>
+<button type="button" onclick="qtdRapida('quantidadeEnem',20,this)">20</button>
+<button type="button" onclick="qtdRapida('quantidadeEnem',30,this)">30</button>
+</div>
+<p style="font-size:12px;color:#64748b;margin-top:6px">Questões reais do ENEM, com gabarito oficial do INEP — sem gerar com IA. O banco tem 2.538 questões reais de 2009 a 2023.</p>
 </div>
 
 <div id="avisoENEM" style="background:#fef3c7;padding:15px;border-radius:10px;margin-top:15px;border:1px solid #facc15"></div>
@@ -78,29 +104,125 @@ function bpUrl(u){var t=bpToken();return t?u+(u.indexOf('?')>=0?'&':'?')+'token=
 const ENEM_INFO = {
   dia1: 'Vai gerar <b>90 questões</b> — 45 de Linguagens e Códigos + 45 de Ciências Humanas — <b>+ proposta de Redação</b> com um tema atual e importante para a sociedade (cada prova tem um tema diferente).<br><br>⏳ <b>Leva vários minutos</b>. Não feche a página: o progresso aparece abaixo, área por área.',
   dia2: 'Vai gerar <b>90 questões</b> — 45 de Matemática + 45 de Ciências da Natureza.<br><br>⏳ <b>Leva vários minutos</b>. Não feche a página: o progresso aparece abaixo, área por área.',
-  completo: 'Vai gerar <b>180 questões</b> — o ENEM inteiro: 1º dia (45 Linguagens + 45 Humanas + Redação) e 2º dia (45 Matemática + 45 Natureza).<br><br>⏳ <b>Leva muitos minutos</b>. Se preferir, faça um dia de cada vez. Não feche a página: o progresso aparece abaixo.'
+  completo: 'Vai gerar <b>180 questões</b> — o ENEM inteiro: 1º dia (45 Linguagens + 45 Humanas + Redação) e 2º dia (45 Matemática + 45 Natureza).<br><br>⏳ <b>Leva muitos minutos</b>. Se preferir, faça um dia de cada vez. Não feche a página: o progresso aparece abaixo.',
+  redacao: 'Vai gerar <b>só a proposta de Redação</b>, sem questões objetivas, com o tema que você escolheu (ou um tema atual sorteado).<br><br>Depois é só escrever à mão, tirar uma foto da folha e enviar para correção, com nota ENEM de 0 a 1000.'
 };
+// BOTOES RAPIDOS DE QUANTIDADE (v4, 10/12/2026): 5 / 10 / 15 / 20 /
+// 30 ao lado do campo numerico. O aluno pode digitar outro numero,
+// mas os botoes cobrem os casos mais comuns (10 de Humanas, 10/15/20
+// de Exatas). O botao escolhido fica marcado.
+function qtdRapida(campoId, valor, botao){
+  document.getElementById(campoId).value = valor;
+  if (botao && botao.parentNode) {
+    botao.parentNode.querySelectorAll('button').forEach(function(b){ b.classList.remove('ativo'); });
+    botao.classList.add('ativo');
+  }
+}
 let provaAtual = null; // {prova_id, questoes} — sem gabarito
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+// BARRA DE PROGRESSO (v4, 10/12/2026): ao gerar, a tela mostra
+// quantas questoes ja foram geradas (ex.: 7/15), a % e a previsao
+// de tempo restante. Se o site tentar de novo sozinho (ate 3 vezes),
+// a barra mostra "tentativa 2 de 3" e continua sem zerar e sem
+// mostrar erro. A previsao usa o ritmo medido (tempo por questao);
+// no comeco, estima ~5 s por questao. A tela nunca menciona custo
+// da IA: so "gerando... nao feche a pagina".
+var bpProg = {inicio: 0, maxFeitas: 0, total: 0, msg: '', timer: null, alvo: null};
+function bpProgTempo(seg){
+  seg = Math.max(0, Math.round(seg));
+  if (seg < 60) return 'cerca de ' + seg + ' segundo' + (seg === 1 ? '' : 's');
+  var min = Math.round(seg / 60);
+  return 'cerca de ' + min + ' minuto' + (min === 1 ? '' : 's');
+}
+function bpProgMostrar(feitas, total, mensagem){
+  if (!bpProg.inicio) { bpProg.inicio = Date.now(); bpProg.maxFeitas = 0; bpProg.total = total || 0; }
+  if (total) bpProg.total = total;
+  total = bpProg.total || 0;
+  feitas = Math.max(0, feitas || 0);
+  if (feitas > bpProg.maxFeitas) bpProg.maxFeitas = feitas;
+  feitas = bpProg.maxFeitas; // nunca volta: a retentativa recomeca o lote do zero
+  if (mensagem) bpProg.msg = mensagem;
+  var alvo = bpProg.alvo; if (!alvo) return;
+  var pct = total ? Math.min(100, Math.round(feitas / total * 100)) : 0;
+  var decorrido = (Date.now() - bpProg.inicio) / 1000;
+  var previsao;
+  if (total && feitas >= total) previsao = 'Quase pronta...';
+  else if (feitas > 0) previsao = 'Faltam ' + bpProgTempo(decorrido / feitas * (total - feitas)) + '.';
+  else if (total) previsao = 'Previsão: ' + bpProgTempo(total * 5) + ' no total.';
+  else previsao = '';
+  var tent = '';
+  var mm = String(bpProg.msg || '').match(/tentativa \d+ de 3/i);
+  if (mm) tent = '<br>🔁 ' + esc(mm[0]) + ' — tentando de novo sozinha, sem você clicar em nada.';
+  alvo.innerHTML = '<b>⏳ Gerando sua prova...</b><br>' + esc(bpProg.msg || 'Gerando...') + '<br><b>' + feitas + '/' + total + ' questões — ' + pct + '%</b><br>' + esc(previsao) + ' Não feche a página.' + tent + '<div class="bp-barra"><div style="width:' + pct + '%"></div></div><div style="font-size:12px;color:#64748b">Gerando há ' + Math.round(decorrido) + ' segundos.</div>';
+}
+function bpProgIniciar(total, alvo){
+  bpProg.inicio = Date.now(); bpProg.maxFeitas = 0; bpProg.total = total; bpProg.msg = ''; bpProg.alvo = alvo;
+  clearInterval(bpProg.timer);
+  bpProg.timer = setInterval(function(){ if (bpProg.alvo) bpProgMostrar(bpProg.maxFeitas, bpProg.total, bpProg.msg); }, 1000);
+  bpProgMostrar(0, total, 'Começando a gerar sua prova...');
+}
+function bpProgParar(){ clearInterval(bpProg.timer); bpProg.timer = null; bpProg.inicio = 0; bpProg.maxFeitas = 0; bpProg.total = 0; bpProg.msg = ''; bpProg.alvo = null; }
+async function bpLerStream(url, aoProgresso){
+  let r;
+  try { r = await fetch(url); }
+  catch(e) { e.bpSemStream = true; throw e; }
+  const ct = r.headers.get('content-type') || '';
+  if (ct.indexOf('application/json') >= 0) {
+    const dj = await r.json();
+    if (dj.redirect) { const e = new Error('redirect'); e.redirect = dj.redirect; throw e; }
+    throw new Error(dj.erro || 'Não conseguiu gerar.');
+  }
+  if (!r.ok || !r.body) { const e = new Error('stream indisponível'); e.bpSemStream = true; throw e; }
+  const reader = r.body.getReader(); const decoder = new TextDecoder(); let buf = '';
+  while (true) {
+    const parte = await reader.read();
+    if (parte.done) break;
+    buf += decoder.decode(parte.value, {stream: true});
+    let idx;
+    while ((idx = buf.indexOf('\n\n')) >= 0) {
+      const chunk = buf.slice(0, idx); buf = buf.slice(idx + 2);
+      const line = chunk.split('\n').find(function(l){ return l.indexOf('data:') === 0; });
+      if (!line) continue;
+      let d; try { d = JSON.parse(line.slice(5).trim()); } catch(e) { continue; }
+      if (d.tipo === 'progresso') { aoProgresso(d); }
+      else if (d.tipo === 'concluido') { return d; }
+      else if (d.tipo === 'erro') { throw new Error(d.erro || 'Não conseguiu gerar.'); }
+    }
+  }
+  const e2 = new Error('A conexão com o servidor foi interrompida.'); e2.bpSemStream = true; throw e2;
+}
 function verificaModo(){
   const modo = document.getElementById('modo').value;
   const isENEM = (modo === 'dia1' || modo === 'dia2' || modo === 'completo');
   const isReal = modo === 'enem_real';
+  const isRedacao = modo === 'redacao';
   document.getElementById('areaSimulado').style.display = (modo === 'simulado') ? 'block' : 'none';
   document.getElementById('areaEnemReal').style.display = isReal ? 'block' : 'none';
+  document.getElementById('areaRedacao').style.display = isRedacao ? 'block' : 'none';
   document.getElementById('avisoENEM').innerHTML = isENEM ? ('⚠️ <b>ENEM COMPLETO:</b><br>' + ENEM_INFO[modo])
     : (isReal ? '📚 <b>Questões reais do ENEM</b>, com gabarito oficial do INEP. Você responde no site e vê o resultado ao entregar, como nas outras provas.'
-    : 'Simulado por matéria: você escolhe a matéria, a turma e a quantidade (até 60 questões).');
+    : (isRedacao ? '📝 <b>SÓ REDAÇÃO:</b><br>' + ENEM_INFO.redacao
+    : 'Simulado por matéria: você escolhe a matéria, a turma e a quantidade (até 60 questões).'));
 }
-function mostrarProgresso(msg){
+function mostrarProgresso(msg, feitas, total){
   const p = document.getElementById('progresso');
-  p.style.display = 'block'; p.innerHTML = '⏳ <b>' + msg + '</b>';
+  p.style.display = 'block';
+  if (total) {
+    if (!bpProg.alvo) bpProgIniciar(total, p);
+    bpProgMostrar(feitas || 0, total, msg || 'Gerando...');
+  } else {
+    bpProgParar();
+    p.innerHTML = '⏳ <b>' + esc(msg) + '</b>';
+  }
 }
-function esconderProgresso(){ document.getElementById('progresso').style.display = 'none'; }
+function esconderProgresso(){ bpProgParar(); document.getElementById('progresso').style.display = 'none'; }
 function renderProva(d){
   provaAtual = d;
   document.getElementById('areaResultado').innerHTML = '';
-  let html = '<h2 style="margin-top:24px">' + esc(d.titulo) + '</h2><p style="color:#64748b;margin-top:6px">' + d.total_questoes + ' questões — marque uma alternativa em cada questão e clique em Entregar prova no final.</p>';
+  // SO REDACAO (v4, 10/12/2026): 0 questoes objetivas — nao mostra
+  // o texto "marque uma alternativa" nem o botao Entregar prova.
+  // So aparece a proposta de redacao e a correcao por foto.
+  let html = '<h2 style="margin-top:24px">' + esc(d.titulo) + '</h2><p style="color:#64748b;margin-top:6px">' + (d.total_questoes > 0 ? (d.total_questoes + ' questões — marque uma alternativa em cada questão e clique em Entregar prova no final.') : 'Só redação, sem questões objetivas — escreva à mão, fotografe a folha e envie para correção.') + '</p>';
   d.questoes.forEach(function(q){
     html += '<div class="questao" id="q-' + q.numero + '">';
     if (q.area) html += '<div class="area">' + esc(q.area) + '</div>';
@@ -119,49 +241,48 @@ function renderProva(d){
     html += '<div class="redacao"><b>📝 REDAÇÃO — PROPOSTA</b><br><br>' + esc(d.redacao) + '<br><br><i>Escreva sua redação em folha separada.</i></div>';
     html += '<div class="redacao"><b>📸 CORRIGIR MINHA REDAÇÃO POR FOTO</b><br><br>Escreveu à mão? Tire uma foto da folha e envie aqui. Primeiro mostramos a <b>transcrição</b> do que foi lido, depois a <b>correção por competência (nota ENEM de 0 a 1000)</b>.<br><br><input type="file" id="fotoRedacao" accept="image/*" style="width:100%"><br><br><button class="btn" style="margin-top:0" onclick="corrigirRedacao()">📸 ENVIAR FOTO E CORRIGIR</button><div id="areaRedacao"></div></div>';
   }
-  html += '<button class="btn btn-verde" id="btnEntregar" onclick="entregar()">✅ ENTREGAR PROVA</button>';
+  html += '<button class="btn btn-verde" id="btnEntregar" onclick="entregar()" ' + (d.total_questoes > 0 ? '' : 'style="display:none"') + '>✅ ENTREGAR PROVA</button>';
   document.getElementById('areaProva').innerHTML = html;
   window.scrollTo({top: document.getElementById('areaProva').offsetTop, behavior: 'smooth'});
 }
 async function gerarENEM(modo){
   const btn = document.getElementById('btnGerar');
-  btn.disabled = true; btn.innerText = '⏳ GERANDO ENEM... NÃO FECHE A PÁGINA';
+  btn.disabled = true; btn.innerText = (modo === 'redacao') ? '⏳ GERANDO PROPOSTA DE REDAÇÃO...' : '⏳ GERANDO ENEM... NÃO FECHE A PÁGINA';
   document.getElementById('areaProva').innerHTML = '';
   mostrarProgresso('Começando... Gerando as primeiras questões.');
   try {
-    const r = await fetch(bpUrl('/gerar_enem_interativo_stream?modo=' + encodeURIComponent(modo)));
-    if ((r.headers.get('content-type') || '').includes('application/json')) {
-      const dj = await r.json();
-      if (dj.redirect) { location.href = dj.redirect; return; }
-      throw new Error(dj.erro || 'Não conseguiu gerar.');
+    // SO REDACAO: o aluno pode escolher o tema (ou deixa em branco
+    // para sortear um tema atual). O tema vai na URL do stream.
+    let url = '/gerar_enem_interativo_stream?modo=' + encodeURIComponent(modo);
+    if (modo === 'redacao') {
+      const temaRedacao = (document.getElementById('temaRedacao') || {}).value || '';
+      if (temaRedacao.trim()) url += '&tema_redacao=' + encodeURIComponent(temaRedacao.trim());
     }
-    if (!r.ok || !r.body) throw new Error('stream indisponível');
-    const reader = r.body.getReader(); const decoder = new TextDecoder(); let buf = '';
-    while (true) {
-      const {done, value} = await reader.read();
-      if (done) break;
-      buf += decoder.decode(value, {stream: true});
-      let idx;
-      while ((idx = buf.indexOf('\n\n')) >= 0) {
-        const chunk = buf.slice(0, idx); buf = buf.slice(idx + 2);
-        const line = chunk.split('\n').find(l => l.startsWith('data:'));
-        if (!line) continue;
-        let d; try { d = JSON.parse(line.slice(5).trim()); } catch(e) { continue; }
-        if (d.tipo === 'progresso') {
-          const total = d.total_geral || 0; const feitas = d.feitas_geral || 0;
-          mostrarProgresso((d.mensagem || 'Gerando...') + (total ? ('<br>Progresso geral: ' + feitas + '/' + total + ' questões') : ''));
-        } else if (d.tipo === 'concluido') { esconderProgresso(); renderProva(d); }
-        else if (d.tipo === 'erro') { esconderProgresso(); document.getElementById('areaProva').innerHTML = '❌ Erro: ' + esc(d.erro || 'Não conseguiu gerar.'); }
-      }
-    }
+    const d = await bpLerStream(bpUrl(url), function(ev){
+      // O ENEM manda o progresso geral (todas as areas juntas).
+      // Na redacao nao ha questoes: o progresso vem so como texto.
+      mostrarProgresso(ev.mensagem || 'Gerando...', ev.feitas_geral || 0, ev.total_geral || 0);
+    });
+    esconderProgresso(); renderProva(d);
   } catch(e) {
-    mostrarProgresso('Progresso indisponível, gerando no modo normal... aguarde.');
-    try {
-      const r2 = await fetch(bpUrl('/gerar_enem_interativo?modo=' + encodeURIComponent(modo)));
-      const d2 = await r2.json(); esconderProgresso();
-      if (d2.questoes) renderProva(d2);
-      else document.getElementById('areaProva').innerHTML = '❌ Erro: ' + esc(d2.erro || 'Não conseguiu gerar.');
-    } catch(e2) { esconderProgresso(); document.getElementById('areaProva').innerHTML = '❌ Erro de conexão: ' + esc(e2.message); }
+    if (e.redirect) { location.href = e.redirect; return; }
+    if (e.bpSemStream) {
+      // Sem stream: gera no modo normal, sem barra.
+      mostrarProgresso('Progresso indisponível, gerando no modo normal... aguarde.');
+      try {
+        let url2 = '/gerar_enem_interativo?modo=' + encodeURIComponent(modo);
+        if (modo === 'redacao') {
+          const temaRedacao = (document.getElementById('temaRedacao') || {}).value || '';
+          if (temaRedacao.trim()) url2 += '&tema_redacao=' + encodeURIComponent(temaRedacao.trim());
+        }
+        const r2 = await fetch(bpUrl(url2));
+        const d2 = await r2.json(); esconderProgresso();
+        if (d2.questoes) renderProva(d2);
+        else document.getElementById('areaProva').innerHTML = '❌ Erro: ' + esc(d2.erro || 'Não conseguiu gerar.');
+      } catch(e2) { esconderProgresso(); document.getElementById('areaProva').innerHTML = '❌ Erro de conexão: ' + esc(e2.message); }
+    } else {
+      esconderProgresso(); document.getElementById('areaProva').innerHTML = '❌ Erro: ' + esc(e.message);
+    }
   }
   btn.disabled = false; btn.innerText = '🧠 GERAR PROVA PARA RESPONDER';
 }
@@ -190,15 +311,32 @@ async function gerar(){
   const nivel = document.getElementById('nivel').value;
   const tema = document.getElementById('tema').value;
   const quantidade = document.getElementById('quantidade').value;
+  const total = parseInt(quantidade, 10) || 10;
   btn.disabled = true; btn.innerText = '⏳ GERANDO...';
-  document.getElementById('areaProva').innerHTML = 'Gerando...';
+  document.getElementById('areaProva').innerHTML = '';
+  mostrarProgresso('Criando ' + total + ' questões... Pode levar alguns minutos — não feche a página.', 0, total);
   try {
-    const url = '/gerar_prova_interativa?materia=' + encodeURIComponent(materia) + '&nivel=' + encodeURIComponent(nivel) + '&tema=' + encodeURIComponent(tema) + '&quantidade=' + quantidade;
-    const r = await fetch(bpUrl(url)); const d = await r.json();
+    const url = '/gerar_prova_interativa_stream?materia=' + encodeURIComponent(materia) + '&nivel=' + encodeURIComponent(nivel) + '&tema=' + encodeURIComponent(tema) + '&quantidade=' + quantidade;
+    const d = await bpLerStream(bpUrl(url), function(ev){ mostrarProgresso(ev.mensagem || 'Gerando...', ev.feitas || 0, ev.total || total); });
+    esconderProgresso();
     if (d.redirect) { location.href = d.redirect; }
     else if (d.questoes) renderProva(d);
     else document.getElementById('areaProva').innerHTML = '❌ Erro: ' + esc(d.erro || 'Não conseguiu gerar.');
-  } catch(e) { document.getElementById('areaProva').innerHTML = '❌ Erro: ' + esc(e.message); }
+  } catch(e) {
+    if (e.redirect) { location.href = e.redirect; return; }
+    if (e.bpSemStream) {
+      mostrarProgresso('Progresso indisponível, gerando no modo normal... aguarde.');
+      try {
+        const url2 = '/gerar_prova_interativa?materia=' + encodeURIComponent(materia) + '&nivel=' + encodeURIComponent(nivel) + '&tema=' + encodeURIComponent(tema) + '&quantidade=' + quantidade;
+        const r = await fetch(bpUrl(url2)); const d = await r.json(); esconderProgresso();
+        if (d.redirect) { location.href = d.redirect; }
+        else if (d.questoes) renderProva(d);
+        else document.getElementById('areaProva').innerHTML = '❌ Erro: ' + esc(d.erro || 'Não conseguiu gerar.');
+      } catch(e2) { esconderProgresso(); document.getElementById('areaProva').innerHTML = '❌ Erro de conexão: ' + esc(e2.message); }
+    } else {
+      esconderProgresso(); document.getElementById('areaProva').innerHTML = '❌ Erro: ' + esc(e.message);
+    }
+  }
   btn.disabled = false; btn.innerText = '🧠 GERAR PROVA PARA RESPONDER';
 }
 async function corrigirRedacao(){

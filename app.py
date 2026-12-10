@@ -1549,18 +1549,23 @@ def _formatar_blocos(blocos, inicio_numero=1):
 
 
 def _gerar_prova_completa(materia, nivel, tema, quantidade, adaptada,
-                          subtipos_lista=None, perfil_banca=None):
+                          subtipos_lista=None, perfil_banca=None,
+                          on_progress=None):
     """Gera em lotes de 10, valida quantidade, cobertura e gabarito.
 
     Nunca devolve prova parcial nem repetitiva em silencio: se faltar
     questao ou subtipo, tenta completar/substituir; se ainda assim
-    nao cobrir o suficiente, levanta erro claro.
+    nao cobrir o suficiente, levanta erro claro. `on_progress` (v4,
+    10/12/2026, barra de progresso) e repassado para
+    _gerar_blocos_com_retentativas e chamado a cada lote, para a tela
+    mostrar feitas/total e a tentativa atual.
     """
     client = _get_client()
     coletados, contagem, subtipos_unicos, info = \
         _gerar_blocos_com_retentativas(
             client, materia, nivel, tema, quantidade, adaptada,
             subtipos_lista=subtipos_lista, perfil_banca=perfil_banca,
+            on_progress=on_progress,
         )
     prova_aluno, gabarito_texto = _formatar_blocos(coletados, 1)
     resumo_dif = _resumo_dificuldade(coletados)
@@ -1682,10 +1687,17 @@ def _gerar_enem_completo(modo, on_progress=None):
                            _area=area):
             nonlocal feitas_geral
             if on_progress:
+                # Barra de progresso (v4, 10/12/2026): quando a
+                # geracao tenta de novo sozinha, a mensagem da
+                # retentativa ("tentativa 2 de 3") vai junto, para a
+                # barra mostrar e continuar sem zerar.
+                msg = (f"Gerando {_area['titulo']}: "
+                       f"{feitas}/{total} questoes")
+                if "tentativa" in mensagem:
+                    msg += f" — {mensagem}"
                 on_progress(
                     _chave, _area["titulo"], feitas, total,
-                    feitas_geral + feitas, total_geral,
-                    f"Gerando {_area['titulo']}: {feitas}/{total} questoes",
+                    feitas_geral + feitas, total_geral, msg,
                 )
 
         try:
@@ -1804,10 +1816,11 @@ def _responder_enem(modo):
 
 
 def _responder_geracao(materia, nivel, tema, quantidade, adaptada,
-                       perfil_banca=None, origem="professor"):
+                       perfil_banca=None, origem="professor",
+                       on_progress=None):
     prova_final, gabarito, contagem, subtipos = _gerar_prova_completa(
         materia, nivel, tema, quantidade, adaptada,
-        perfil_banca=perfil_banca,
+        perfil_banca=perfil_banca, on_progress=on_progress,
     )
     with open(BASE_DIR / "prova_final.txt", "w", encoding="utf-8") as f:
         f.write(prova_final)
@@ -1890,6 +1903,165 @@ def gerar_concurso(request: Request, materia: str, quantidade: int = 20,
             perfil_banca=_perfil_banca(banca), origem="concurso")
     except Exception as e:
         return {"erro": str(e), "prova": ""}
+
+
+# ------------------------------------------- BARRA DE PROGRESSO (v4, 10/12/2026)
+# O ENEM ja tinha progresso por SSE na v3 (/gerar_enem_stream), mas
+# a prova comum (Professor, Aluno e Concurso) so mostrava uma tela
+# parada ate a prova ficar pronta. Agora as tres tambem geram por
+# SSE: a cada lote a tela recebe {"tipo": "progresso", "feitas": N,
+# "total": M, "mensagem": ...} e desenha a barra (N/M, % e previsao
+# de tempo). Se a geracao tentar de novo sozinha (ate 3 vezes), a
+# mensagem traz "tentativa 2 de 3" e a barra continua sem zerar e
+# sem mostrar erro. No fim vem {"tipo": "concluido", ...} com a
+# prova, ou {"tipo": "erro", ...} so depois das 3 tentativas.
+def _stream_com_progresso(rodar):
+    """SSE generico com progresso: `rodar(progresso)` roda numa
+    thread e chama progresso(feitas, total, mensagem) a cada lote.
+    Mesmo padrao do /gerar_enem_stream da v3 (fila + thread +
+    heartbeat de 120 s, para a tela nao travar sem feedback)."""
+    fila = queue.Queue()
+
+    def progresso(feitas, total, mensagem):
+        fila.put({
+            "tipo": "progresso",
+            "feitas": feitas,
+            "total": total,
+            "mensagem": mensagem,
+        })
+
+    def _rodar():
+        try:
+            resultado = rodar(progresso)
+            fila.put({"tipo": "concluido", **resultado})
+        except Exception as e:  # noqa: BLE001 - erro vai para a tela
+            fila.put({"tipo": "erro", "erro": str(e)})
+
+    threading.Thread(target=_rodar, daemon=True).start()
+
+    def eventos():
+        while True:
+            try:
+                item = fila.get(timeout=120)
+            except queue.Empty:
+                yield "data: " + json.dumps(
+                    {"tipo": "progresso",
+                     "mensagem": "Ainda gerando... aguarde."},
+                    ensure_ascii=False) + "\n\n"
+                continue
+            yield "data: " + json.dumps(item, ensure_ascii=False) + "\n\n"
+            if item.get("tipo") in ("concluido", "erro"):
+                break
+
+    return StreamingResponse(eventos(), media_type="text/event-stream")
+
+
+@app.get("/gerar_prova_stream")
+def gerar_prova_stream(
+    request: Request,
+    materia: str,
+    nivel: str = "Médio",
+    tema: str = "",
+    quantidade: int = 5,
+    adaptada: str = "nao",
+    token: str = "",
+):
+    """Prova do Professor (texto) com barra de progresso (SSE)."""
+    _usuario, erro = _verificar_acesso_pago(request, token)
+    if erro:
+        return erro
+    if quantidade < 1:
+        quantidade = 1
+    if quantidade > MAX_QUESTOES:
+        quantidade = MAX_QUESTOES
+    eh_adaptada = adaptada.lower() in ["sim", "s", "true", "1", "leve"]
+    return _stream_com_progresso(
+        lambda progresso: _responder_geracao(
+            materia, nivel, tema, quantidade, eh_adaptada,
+            on_progress=progresso))
+
+
+@app.get("/gerar_prova_interativa_stream")
+def gerar_prova_interativa_stream(
+    request: Request,
+    materia: str,
+    nivel: str = "Médio",
+    tema: str = "",
+    quantidade: int = 10,
+    adaptada: str = "nao",
+    token: str = "",
+):
+    """Simulado do Aluno para responder no site, com barra de
+    progresso (SSE). O gabarito NAO vem nesta resposta."""
+    _usuario, erro = _verificar_acesso_pago(request, token)
+    if erro:
+        return erro
+    if quantidade < 1:
+        quantidade = 1
+    if quantidade > MAX_QUESTOES:
+        quantidade = MAX_QUESTOES
+    eh_adaptada = adaptada.lower() in ["sim", "s", "true", "1", "leve"]
+
+    def rodar(progresso):
+        client = _get_client()
+        blocos, _contagem, _subtipos, _info = \
+            _gerar_blocos_com_retentativas(
+                client, materia, nivel, tema, quantidade, eh_adaptada,
+                on_progress=progresso)
+        questoes = _estruturar_blocos(blocos, 1)
+        prova_id = _guardar_prova(
+            f"Simulado - {materia} ({nivel})", blocos, questoes=questoes)
+        return _sem_gabarito(
+            prova_id, f"Simulado - {materia} ({nivel})",
+            questoes, len(questoes))
+
+    return _stream_com_progresso(rodar)
+
+
+@app.get("/gerar_concurso_interativo_stream")
+def gerar_concurso_interativo_stream(
+    request: Request,
+    materia: str,
+    quantidade: int = 20,
+    banca: str = "CESPE",
+    tema: str = "",
+    token: str = "",
+):
+    """Simulado do Concurso por banca, com barra de progresso (SSE)."""
+    _usuario, erro = _verificar_acesso_pago(request, token)
+    if erro:
+        return erro
+    if quantidade < 1:
+        quantidade = 1
+    if quantidade > MAX_QUESTOES:
+        quantidade = MAX_QUESTOES
+
+    def rodar(progresso):
+        client = _get_client()
+        cobra_redacao = "redaç" in banca.lower()
+        blocos, _contagem, _subtipos, _info = \
+            _gerar_blocos_com_retentativas(
+                client, materia, f"Concurso - {banca}", tema, quantidade,
+                False, perfil_banca=_perfil_banca(banca),
+                on_progress=progresso)
+        questoes = _estruturar_blocos(blocos, 1)
+        redacao = None
+        tema_redacao = None
+        if cobra_redacao:
+            progresso(len(questoes), quantidade,
+                      "Criando a proposta de redação...")
+            tema_redacao = _escolher_tema_redacao()
+            redacao = _gerar_proposta_redacao(client, tema_redacao)
+        prova_id = _guardar_prova(
+            f"Concurso - {banca} - {materia}", blocos,
+            redacao=redacao, modo="concurso", questoes=questoes)
+        return _sem_gabarito(
+            prova_id, f"Concurso - {banca} - {materia}", questoes,
+            len(questoes), redacao=redacao, tema_redacao=tema_redacao,
+            com_redacao=cobra_redacao)
+
+    return _stream_com_progresso(rodar)
+
 
 # ------------------------------------------------------------- ENEM (v3)
 @app.get("/gerar_enem")
@@ -3001,11 +3173,15 @@ def gerar_concurso_interativo(
         return {"erro": str(e), "prova_id": None, "questoes": []}
 
 
-def _gerar_enem_estruturado(modo, on_progress=None):
+def _gerar_enem_estruturado(modo, on_progress=None, tema_redacao=None):
     """ENEM estruturado (questoes clicaveis), por area, sem gabarito
     na resposta. Modos: dia1, dia2 e completo (2 dias, 180 questoes).
     Os modos antigos por area continuam funcionando no backend, mas
-    a tela do Aluno nao os oferece mais (v4: ENEM e uma prova so)."""
+    a tela do Aluno nao os oferece mais (v4: ENEM e uma prova so).
+    Modo "redacao": so a proposta de redacao, sem nenhuma questao
+    objetiva (v4, 10/12/2026, a pedido do Erick: o aluno escolhe
+    so redacao). `tema_redacao`, quando informado pelo aluno, e
+    usado no lugar do tema sorteado da lista."""
     if modo not in ENEM_MODOS:
         raise RuntimeError(f"Modo ENEM invalido: {modo}.")
     areas, com_redacao, titulo = ENEM_MODOS[modo]
@@ -3023,10 +3199,17 @@ def _gerar_enem_estruturado(modo, on_progress=None):
                            _area=area):
             nonlocal feitas_geral
             if on_progress:
+                # Barra de progresso (v4, 10/12/2026): quando a
+                # geracao tenta de novo sozinha, a mensagem da
+                # retentativa ("tentativa 2 de 3") vai junto, para a
+                # barra mostrar e continuar sem zerar.
+                msg = (f"Gerando {_area['titulo']}: "
+                       f"{feitas}/{total} questoes")
+                if "tentativa" in mensagem:
+                    msg += f" — {mensagem}"
                 on_progress(
                     _chave, _area["titulo"], feitas, total,
-                    feitas_geral + feitas, total_geral,
-                    f"Gerando {_area['titulo']}: {feitas}/{total} questoes",
+                    feitas_geral + feitas, total_geral, msg,
                 )
 
         try:
@@ -3049,9 +3232,9 @@ def _gerar_enem_estruturado(modo, on_progress=None):
         blocos_todos.extend(blocos)
         numero_atual += qtd
     redacao = None
-    tema_redacao = None
     if com_redacao:
-        tema_redacao = _escolher_tema_redacao()
+        if not tema_redacao:
+            tema_redacao = _escolher_tema_redacao()
         redacao = _gerar_proposta_redacao(client, tema_redacao)
     prova_id = _guardar_prova(titulo, blocos_todos, redacao=redacao,
                               modo=f"enem-{modo}", questoes=questoes)
@@ -3062,30 +3245,35 @@ def _gerar_enem_estruturado(modo, on_progress=None):
 
 @app.get("/gerar_enem_interativo")
 def gerar_enem_interativo(request: Request, modo: str = "dia1",
-                          token: str = ""):
+                          token: str = "", tema_redacao: str = ""):
     """ENEM completo para responder no site: dia1 (90 + Redacao),
-    dia2 (90) ou completo (180 + Redacao). Pode levar varios minutos."""
+    dia2 (90) ou completo (180 + Redacao). Pode levar varios minutos.
+    Modo "redacao": so a proposta de redacao, sem questoes
+    objetivas; o aluno pode escolher o tema (tema_redacao)."""
     _usuario, erro = _verificar_acesso_pago(request, token)
     if erro:
         return erro
     try:
-        if modo not in ("dia1", "dia2", "completo"):
+        if modo not in ("dia1", "dia2", "completo", "redacao"):
             modo = "dia1"
-        return _gerar_enem_estruturado(modo)
+        return _gerar_enem_estruturado(
+            modo, tema_redacao=tema_redacao.strip() or None)
     except Exception as e:
         return {"erro": str(e), "prova_id": None, "questoes": []}
 
 
 @app.get("/gerar_enem_interativo_stream")
 def gerar_enem_interativo_stream(request: Request, modo: str = "dia1",
-                                 token: str = ""):
+                                 token: str = "", tema_redacao: str = ""):
     """ENEM interativo com progresso (SSE): emite progresso por lote
-    e, no fim, {"tipo": "concluido", ...questoes sem gabarito...}."""
+    e, no fim, {"tipo": "concluido", ...questoes sem gabarito...}.
+    Modo "redacao": so a proposta de redacao, sem questoes."""
     _usuario, erro = _verificar_acesso_pago(request, token)
     if erro:
         return erro
-    if modo not in ("dia1", "dia2", "completo"):
+    if modo not in ("dia1", "dia2", "completo", "redacao"):
         modo = "dia1"
+    tema_escolhido = tema_redacao.strip() or None
     fila = queue.Queue()
 
     def progresso(chave, titulo_area, feitas, total_area, feitas_geral,
@@ -3099,7 +3287,8 @@ def gerar_enem_interativo_stream(request: Request, modo: str = "dia1",
 
     def rodar():
         try:
-            resultado = _gerar_enem_estruturado(modo, on_progress=progresso)
+            resultado = _gerar_enem_estruturado(
+                modo, on_progress=progresso, tema_redacao=tema_escolhido)
             fila.put({"tipo": "concluido", **resultado})
         except Exception as e:  # noqa: BLE001 - erro vai para a tela
             fila.put({"tipo": "erro", "erro": str(e)})

@@ -27,6 +27,8 @@ input:focus,select:focus{border-color:#2563eb;background:white;outline:none;box-
 #resultado{white-space:pre-wrap;background:#f8fafc;padding:28px;border-radius:14px;margin-top:28px;border:2px dashed #cbd5e1;min-height:180px;font-size:15px;line-height:1.7;color:#334155}
 #btnBaixar{background:#16a34a;box-shadow:0 8px 20px rgba(22,163,74,.35)}
 #btnBaixar:hover{box-shadow:0 12px 28px rgba(22,163,74,.45)}
+.bp-barra{height:18px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin:10px 0 4px}
+.bp-barra>div{height:100%;background:#2563eb;width:0%;transition:width .5s}
 optgroup{font-weight:900;color:#0f172a;background:#f1f5f9}
 option{padding:6px}
 .info{font-size:11px;color:#64748b;margin-top:6px}
@@ -141,6 +143,78 @@ A prova sai pronta com cabeçalho Escola, Aluno, Turma, Texto Base, Perguntas A-
 function bpToken(){return localStorage.getItem('bp_token')||'';}
 function bpUrl(u){var t=bpToken();return t?u+(u.indexOf('?')>=0?'&':'?')+'token='+encodeURIComponent(t):u;}
 (function(){try{fetch('/api/acesso',{headers:{'Authorization':'Bearer '+bpToken()}}).then(function(r){return r.json();}).then(function(d){if(d.redirect){location.href=d.redirect;}}).catch(function(){});}catch(e){}})();
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+// BARRA DE PROGRESSO (v4, 10/12/2026): ao gerar, a tela mostra
+// quantas questoes ja foram geradas (ex.: 7/15), a % e a previsao
+// de tempo restante. Se o site tentar de novo sozinho (ate 3 vezes),
+// a barra mostra "tentativa 2 de 3" e continua sem zerar e sem
+// mostrar erro. A previsao usa o ritmo medido (tempo por questao);
+// no comeco, estima ~5 s por questao. A tela nunca menciona custo
+// da IA: so "gerando... nao feche a pagina".
+var bpProg = {inicio: 0, maxFeitas: 0, total: 0, msg: '', timer: null, alvo: null};
+function bpProgTempo(seg){
+  seg = Math.max(0, Math.round(seg));
+  if (seg < 60) return 'cerca de ' + seg + ' segundo' + (seg === 1 ? '' : 's');
+  var min = Math.round(seg / 60);
+  return 'cerca de ' + min + ' minuto' + (min === 1 ? '' : 's');
+}
+function bpProgMostrar(feitas, total, mensagem){
+  if (!bpProg.inicio) { bpProg.inicio = Date.now(); bpProg.maxFeitas = 0; bpProg.total = total || 0; }
+  if (total) bpProg.total = total;
+  total = bpProg.total || 0;
+  feitas = Math.max(0, feitas || 0);
+  if (feitas > bpProg.maxFeitas) bpProg.maxFeitas = feitas;
+  feitas = bpProg.maxFeitas; // nunca volta: a retentativa recomeca o lote do zero
+  if (mensagem) bpProg.msg = mensagem;
+  var alvo = bpProg.alvo; if (!alvo) return;
+  var pct = total ? Math.min(100, Math.round(feitas / total * 100)) : 0;
+  var decorrido = (Date.now() - bpProg.inicio) / 1000;
+  var previsao;
+  if (total && feitas >= total) previsao = 'Quase pronta...';
+  else if (feitas > 0) previsao = 'Faltam ' + bpProgTempo(decorrido / feitas * (total - feitas)) + '.';
+  else if (total) previsao = 'Previsão: ' + bpProgTempo(total * 5) + ' no total.';
+  else previsao = '';
+  var tent = '';
+  var mm = String(bpProg.msg || '').match(/tentativa \d+ de 3/i);
+  if (mm) tent = '<br>🔁 ' + esc(mm[0]) + ' — tentando de novo sozinha, sem você clicar em nada.';
+  alvo.innerHTML = '<b>⏳ Gerando sua prova...</b><br>' + esc(bpProg.msg || 'Gerando...') + '<br><b>' + feitas + '/' + total + ' questões — ' + pct + '%</b><br>' + esc(previsao) + ' Não feche a página.' + tent + '<div class="bp-barra"><div style="width:' + pct + '%"></div></div><div style="font-size:12px;color:#64748b">Gerando há ' + Math.round(decorrido) + ' segundos.</div>';
+}
+function bpProgIniciar(total, alvo){
+  bpProg.inicio = Date.now(); bpProg.maxFeitas = 0; bpProg.total = total; bpProg.msg = ''; bpProg.alvo = alvo;
+  clearInterval(bpProg.timer);
+  bpProg.timer = setInterval(function(){ if (bpProg.alvo) bpProgMostrar(bpProg.maxFeitas, bpProg.total, bpProg.msg); }, 1000);
+  bpProgMostrar(0, total, 'Começando a gerar sua prova...');
+}
+function bpProgParar(){ clearInterval(bpProg.timer); bpProg.timer = null; bpProg.inicio = 0; bpProg.maxFeitas = 0; bpProg.total = 0; bpProg.msg = ''; bpProg.alvo = null; }
+async function bpLerStream(url, aoProgresso){
+  let r;
+  try { r = await fetch(url); }
+  catch(e) { e.bpSemStream = true; throw e; }
+  const ct = r.headers.get('content-type') || '';
+  if (ct.indexOf('application/json') >= 0) {
+    const dj = await r.json();
+    if (dj.redirect) { const e = new Error('redirect'); e.redirect = dj.redirect; throw e; }
+    throw new Error(dj.erro || 'Não conseguiu gerar.');
+  }
+  if (!r.ok || !r.body) { const e = new Error('stream indisponível'); e.bpSemStream = true; throw e; }
+  const reader = r.body.getReader(); const decoder = new TextDecoder(); let buf = '';
+  while (true) {
+    const parte = await reader.read();
+    if (parte.done) break;
+    buf += decoder.decode(parte.value, {stream: true});
+    let idx;
+    while ((idx = buf.indexOf('\n\n')) >= 0) {
+      const chunk = buf.slice(0, idx); buf = buf.slice(idx + 2);
+      const line = chunk.split('\n').find(function(l){ return l.indexOf('data:') === 0; });
+      if (!line) continue;
+      let d; try { d = JSON.parse(line.slice(5).trim()); } catch(e) { continue; }
+      if (d.tipo === 'progresso') { aoProgresso(d); }
+      else if (d.tipo === 'concluido') { return d; }
+      else if (d.tipo === 'erro') { throw new Error(d.erro || 'Não conseguiu gerar.'); }
+    }
+  }
+  const e2 = new Error('A conexão com o servidor foi interrompida.'); e2.bpSemStream = true; throw e2;
+}
 async function gerar(){
   const btn = document.getElementById('btnGerar');
   const resDiv = document.getElementById('resultado');
@@ -149,29 +223,49 @@ async function gerar(){
   const tema = document.getElementById('tema').value;
   const quantidade = document.getElementById('quantidade').value;
   const adaptada = document.getElementById('adaptada').checked ? 'sim' : 'nao';
+  const total = parseInt(quantidade, 10) || 5;
 
   btn.disabled = true;
-  btn.innerText = '⏳ GERANDO '+quantidade+' QUESTÕES DE '+materia.toUpperCase()+'... AGUARDE 20 SEGUNDOS';
-  resDiv.innerHTML = '🤖 <b>Criando '+quantidade+' questões inéditas de '+materia+' para '+nivel+'...</b><br><br>🔹 Tema: '+(tema || 'BNCC automático')+'<br>🔹 Modo: '+(adaptada=='sim'?'Adaptada / Leve':'Normal')+'<br><br>⏳ Não feche a página, o ChatGPT está escrevendo sua prova na BNCC. Isso leva de 15 a 25 segundos...<br><br>💡 Se a primeira tentativa vier com pouca variedade, o site tenta de novo sozinho, até 3 vezes, e mostra aqui "tentativa 2 de 3" — não precisa clicar em gerar de novo.';
+  btn.innerText = '⏳ GERANDO '+quantidade+' QUESTÕES DE '+materia.toUpperCase()+'...';
   document.getElementById('btnBaixar').style.display='none';
+  bpProgIniciar(total, resDiv);
+  bpProgMostrar(0, total, 'Criando '+total+' questões inéditas de '+materia+' para '+nivel+'. Pode levar alguns minutos — não feche a página.');
 
-  try{
-    const url = `/gerar_prova?materia=${encodeURIComponent(materia)}&nivel=${encodeURIComponent(nivel)}&tema=${encodeURIComponent(tema)}&quantidade=${quantidade}&adaptada=${adaptada}`;
-    const r = await fetch(bpUrl(url));
-    const data = await r.json();
-    
-    if(data.redirect){ window.location.href = data.redirect; }
-    else if(data.prova && data.prova.length > 20){
+  function mostrarProva(data){
+    if (data.redirect) { window.location.href = data.redirect; return; }
+    if (data.prova && data.prova.length > 20) {
       resDiv.innerText = data.prova;
       document.getElementById('btnBaixar').style.display='block';
       window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'});
     } else {
       resDiv.innerText = '❌ Erro: ' + (data.erro || data.prova || 'Não conseguiu gerar. Tente novamente com outro tema.');
     }
-  } catch(e){
-    resDiv.innerText = '❌ Erro de conexão: ' + e.message + '\n\nVerifique sua internet e tente de novo. Se continuar, tente diminuir a quantidade.';
   }
-  
+
+  try{
+    const url = `/gerar_prova_stream?materia=${encodeURIComponent(materia)}&nivel=${encodeURIComponent(nivel)}&tema=${encodeURIComponent(tema)}&quantidade=${quantidade}&adaptada=${adaptada}`;
+    const data = await bpLerStream(bpUrl(url), function(d){ bpProgMostrar(d.feitas || 0, d.total || total, d.mensagem || 'Gerando...'); });
+    bpProgParar();
+    mostrarProva(data);
+  } catch(e){
+    if (e.redirect) { window.location.href = e.redirect; return; }
+    if (e.bpSemStream) {
+      // Sem stream (navegador ou rede): gera no modo normal, sem barra.
+      resDiv.innerHTML = '⏳ Gerando no modo normal (sem barra de progresso)... Não feche a página.';
+      try{
+        const url2 = `/gerar_prova?materia=${encodeURIComponent(materia)}&nivel=${encodeURIComponent(nivel)}&tema=${encodeURIComponent(tema)}&quantidade=${quantidade}&adaptada=${adaptada}`;
+        const r = await fetch(bpUrl(url2));
+        const data = await r.json();
+        mostrarProva(data);
+      } catch(e2){
+        resDiv.innerText = '❌ Erro de conexão: ' + e2.message + '\n\nVerifique sua internet e tente de novo. Se continuar, tente diminuir a quantidade.';
+      }
+    } else {
+      bpProgParar();
+      resDiv.innerText = '❌ Erro: ' + e.message;
+    }
+  }
+
   btn.disabled = false;
   btn.innerText = '📝 GERAR PROVA AGORA - PADRÃO BNCC';
 }
