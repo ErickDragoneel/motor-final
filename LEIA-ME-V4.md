@@ -1,4 +1,18 @@
 
+# Bancas de concurso ampliadas — 10/12/2026 (v4, SEM criar v5)
+
+O Erick apontou que a parte de concurso ficou pouco trabalhada e pediu o máximo possível de bancas, com uma base ampla.
+
+**Quantas bancas tem agora: 19.** As 9 que já existiam (CESPE/Cebraspe, FGV, FCC, VUNESP, AOCP, Cesgranrio, IBFC, Quadrix, IDECAN) mais 10 novas: **Consulplan, IADES, Fundatec, FUMARC, FUNDEP, IBAM, FEPESE, Legalle, Objetiva e FAUEL**. Os 9 perfis antigos foram enriquecidos: cada perfil agora diz o **formato** (certo/errado no Cebraspe, texto longo na FGV, letra da lei na FCC, gráfico/tabela na Cesgranrio), o **tipo de distrator**, o **nível** e se a banca **cobra redação**.
+
+**Redação por banca:** 9 bancas cobram redação com frequência (CESPE, FGV, FCC, VUNESP, AOCP, Cesgranrio, Consulplan, IADES e Fundatec). As outras 10 só cobram quando o edital do concurso pede — nesse caso o usuário marca a caixa "essa banca cobra redação" na tela do Concurso. Antes, a redação era decidida pelo texto do rótulo da tela; agora é decidida no servidor (`_cobra_redacao` em `app.py`).
+
+**Banca em aberto:** a tela do Concurso tem a opção "Outra banca (digite o nome)". Banca fora da lista usa o perfil padrão de concurso — o site não inventa que conhece aquela banca. Apelidos funcionam: "Cebraspe" cai no perfil do CESPE, "Instituto AOCP" no da AOCP. Nova rota `GET /bancas` lista as 19 bancas com perfil e se cobram redação.
+
+**Por que o site NÃO mistura questões reais de 2015/2020/2024 numa prova só:** as bancas são entidades privadas, sem API nem banco aberto, e o conjunto das questões é o produto delas. Copiar questões oficiais — de um ano só ou misturando vários anos — seria reproduzir o banco da banca, e isso não pode. O que o site faz é diferente: ele estuda o **padrão** da banca (formato, distrator, nível, redação) nas provas anteriores e gera questões **novas e inéditas** seguindo esse padrão, sem reproduzir nenhuma prova inteira nem nenhuma questão oficial. Por isso não existe importação de questões reais de concurso nem arquivo `banco_concurso.json` — só o banco real do ENEM, que é público do INEP. Se uma questão gerada ficar idêntica a uma real, descarte e gere outra.
+
+**Testes** (`teste_bancas_v4.py`, 7 verificações, IA simulada, sem chave real): 19 bancas com as 10 novas; perfis distintos e completos; perfil certo por banca e padrão para desconhecida; redação nas 9 bancas certas; geração de 10 questões para CESPE, Consulplan e Fundatec, cada uma com o perfil da banca no prompt; HTTP `/bancas` com 19 e `/gerar_concurso_interativo` com Consulplan devolvendo 10 questões sem gabarito antes da entrega; e a checagem de que não há banco real de concurso no código. Testes antigos sem regressão: retentativas, barra de progresso, opções do Aluno e códigos de escola (52/52). **Falta testar ao vivo com a chave real:** gerar 10 questões no Concurso para uma banca nova (ex.: Consulplan) e conferir o estilo, e testar "Outra banca" digitando um nome fora da lista.
+
 # Opções do Aluno: quantidade à escolha e Só Redação — 10/12/2026 (v4, SEM criar v5)
 
 O Erick perguntou: o aluno já pode escolher quantas questões fazer e qual matéria, e pode escolher só redação? Resposta: **sim, nos três casos.**
@@ -349,12 +363,15 @@ Decisão do Erick, conversando com o B-Tester:
 
 ## O que ficou para depois (próximas fases)
 
-1. **Banco de questões reais do ENEM e de concursos:** em vez de
-   gerar todas as questões com IA, usar questões reais do ENEM
-   (2009–2026, separadas por nível fácil/médio/difícil) e provas
-   anteriores das bancas, para gerar questões no estilo exato da
-   banca. Isso exige conseguir o banco de dados (Inep/Qconcursos ou
-   outro) e uma forma legal de usá-lo — não foi feito nesta versão.
+1. **Banco de questões reais do ENEM:** em vez de gerar todas as
+   questões com IA, usar questões reais do ENEM (2009–2023, já
+   importadas em `banco_enem.json`). **De concurso, NÃO importar
+   questões reais:** as bancas são privadas, sem banco aberto, e
+   copiar questões oficiais — de um ano só ou misturando 2015,
+   2020, 2024 — seria reproduzir o banco da banca. O Concurso
+   continua gerando questões NOVAS e INÉDITAS no estilo da banca,
+   com as provas anteriores só como referência de estilo (ver a
+   seção "Bancas de concurso ampliadas" no topo deste arquivo).
 2. **Geração de imagens reais por IA** nas questões (figuras,
    gráficos e diagramas de verdade, e não só descritos em texto).
 3. **Correção da redação por foto** (nota ENEM 0–1000), login com

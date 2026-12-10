@@ -360,86 +360,218 @@ ENEM_MODOS = {
 }
 ENEM_QUESTOES_POR_AREA = 45
 
-# --- PERFIS DAS BANCAS (atualizacao da v4) --------------------------
+# --- PERFIS DAS BANCAS (atualizacao da v4, ampliada em 10/12/2026) ---
 # As questoes oficiais das bancas NAO estao disponiveis para copiar
 # (bancas privadas, sem API/banco aberto). Por isso o prompt gera
 # questoes NOVAS, INEDITAS, no ESTILO e na DIFICULDADE da banca
 # escolhida - sem reproduzir nenhuma prova inteira e sem copiar
-# questoes oficiais. Dificuldade de concurso: nivel de concurso
-# publico de verdade, nunca questao basica de escola.
+# questoes oficiais de nenhum ano (2015, 2020, 2024 ou outro).
+# Provas anteriores servem SO como referencia de estilo: o site
+# estuda o PADRAO da banca (formato, distrator, nivel, redacao)
+# e gera questoes novas seguindo esse padrao. Dificuldade de
+# concurso: nivel de concurso publico de verdade, nunca questao
+# basica de escola. Cada perfil diz o FORMATO, o tipo de
+# DISTRATOR, o NIVEL e se a banca COBRA REDACAO.
 PERFIS_BANCA = {
     "CESPE": (
-        "CESPE / Cebraspe: questoes de JULGAMENTO, no estilo "
-        "certo/errado adaptado para multipla escolha - cada alternativa "
-        "e uma afirmacao que precisa ser julgada com rigor. Texto base "
+        "CESPE / Cebraspe: formato de JULGAMENTO certo/errado - cada "
+        "alternativa e uma afirmacao que precisa ser julgada com rigor "
+        "(no site, adaptado para multipla escolha A-E). Texto base "
         "longo e denso, com pegadinhas de interpretacao, excecoes da "
-        "lei e detalhes que mudam o sentido. Dificuldade ALTA: cobre "
-        "a letra da lei, a jurisprudencia e os detalhes que o candidato "
-        "costuma errar. Distratores muito plausiveis."
+        "lei e detalhes que mudam o sentido. Distratores muito "
+        "plausiveis, quase certos. Dificuldade ALTA: cobra a letra da "
+        "lei, a jurisprudencia e os detalhes que o candidato costuma "
+        "errar. COBRA REDACAO / prova discursiva."
     ),
     "FGV": (
         "FGV: texto base LONGO e denso (lei, edital, caso pratico ou "
         "texto de jornal), com interpretacao profunda e aplicacao a "
         "casos concretos. Questoes que exigem relacionar o texto com "
-        "a norma e com a realidade. Dificuldade ALTA, com linguagem "
-        "formal e alternativas longas e parecidas entre si."
+        "a norma e com a realidade. Distratores longos e parecidos "
+        "entre si, que so se separam lendo o texto com atencao. "
+        "Dificuldade ALTA, linguagem formal. COBRA REDACAO."
     ),
     "FCC": (
         "FCC: questoes DIRETAS e objetivas, cobrando doutrina e a "
-        "letra da lei, com enunciado claro e alternativas curtas. "
-        "Dificuldade MEDIA a ALTA: cobra o detalhe da norma e a "
-        "diferenca entre institutos parecidos, sem texto longo."
+        "LETRA DA LEI, com enunciado claro e alternativas curtas. "
+        "Distratores que trocam um detalhe da norma (um prazo, um "
+        "orgao, uma excecao). Dificuldade MEDIA a ALTA: cobra o "
+        "detalhe da norma e a diferenca entre institutos parecidos, "
+        "sem texto longo. COBRA REDACAO."
     ),
     "VUNESP": (
         "VUNESP: questoes DIRETAS e objetivas, com enunciado claro e "
         "linguagem simples, cobrando o conteudo essencial da materia. "
-        "Dificuldade MEDIA: cobra o conceito central e a aplicacao "
-        "direta, com distratores que testam a atencao ao detalhe."
+        "Distratores que testam a atencao ao detalhe e a leitura do "
+        "enunciado. Dificuldade MEDIA: cobra o conceito central e a "
+        "aplicacao direta. COBRA REDACAO."
     ),
     "AOCP": (
         "AOCP: questoes no estilo de concurso estadual/municipal, com "
         "texto base e interpretacao, cobrando a norma e o conteudo "
-        "essencial. Dificuldade MEDIA a ALTA, com alternativas que "
-        "misturam o certo com o quase certo."
+        "essencial. Distratores que misturam o certo com o quase "
+        "certo. Dificuldade MEDIA a ALTA. COBRA REDACAO em muitos "
+        "concursos (prova discursiva)."
     ),
     "CESGRANRIO": (
-        "Cesgranrio: questoes com texto base e grafico/tabela, cobrando "
-        "interpretacao de dados e aplicacao pratica, no estilo de "
-        "concursos de empresas publicas. Dificuldade MEDIA a ALTA."
+        "Cesgranrio: questoes com texto base e GRAFICO/TABELA, cobrando "
+        "interpretacao de dados, calculo e aplicacao pratica, no "
+        "estilo de concursos de empresas publicas (Petrobras, Banco "
+        "do Brasil, Caixa). Distratores com numeros proximos e "
+        "interpretacao errada do grafico. Dificuldade MEDIA a ALTA. "
+        "COBRA REDACAO em muitos concursos."
     ),
     "IBFC": (
         "IBFC: questoes diretas, com enunciado objetivo e alternativas "
         "curtas, cobrando o conteudo essencial e a letra da lei. "
-        "Dificuldade MEDIA."
+        "Distratores simples, que trocam um conceito pelo outro. "
+        "Dificuldade MEDIA. Redacao so quando o edital pede."
     ),
     "QUADRIX": (
         "Quadrix: questoes com texto base e interpretacao, cobrando "
         "conhecimentos especificos do cargo e a norma aplicada. "
-        "Dificuldade MEDIA a ALTA."
+        "Distratores que confundem conceitos parecidos da area. "
+        "Dificuldade MEDIA a ALTA. Redacao so quando o edital pede."
     ),
     "IDECAN": (
         "IDECAN: questoes com texto base, cobrando interpretacao e o "
         "conteudo essencial da materia, no estilo de concursos "
-        "municipais e estaduais. Dificuldade MEDIA."
+        "municipais e estaduais. Distratores que testam a leitura "
+        "atenta do texto. Dificuldade MEDIA. Redacao so quando o "
+        "edital pede."
     ),
+    "CONSULPLAN": (
+        "Consulplan: questoes DIRETAS, muito cobradas em concursos "
+        "municipais e estaduais, com enunciado objetivo e alternativas "
+        "curtas, cobrando a LETRA DA LEI e o conteudo essencial. "
+        "Distratores que trocam prazos, competencias e excecoes da "
+        "norma. Dificuldade MEDIA a ALTA. COBRA REDACAO / prova "
+        "discursiva em muitos concursos."
+    ),
+    "IADES": (
+        "IADES: questoes diretas e objetivas, muito cobradas no "
+        "Distrito Federal, com enunciado claro e alternativas curtas, "
+        "cobrando a letra da lei e o conteudo essencial. Distratores "
+        "que testam o detalhe da norma. Dificuldade MEDIA a ALTA. "
+        "COBRA REDACAO / prova discursiva em muitos concursos."
+    ),
+    "FUNDATEC": (
+        "Fundatec: questoes diretas, muito cobradas no Rio Grande do "
+        "Sul, com texto base curto, tabela ou grafico, cobrando o "
+        "conteudo tecnico do cargo e a norma aplicada. Distratores "
+        "com dados proximos e conceitos parecidos. Dificuldade MEDIA "
+        "a ALTA. COBRA REDACAO em muitos concursos."
+    ),
+    "FUMARC": (
+        "FUMARC: questoes diretas e objetivas, muito cobradas em Minas "
+        "Gerais, com enunciado claro, cobrando a letra da lei, "
+        "Portugues e o conteudo essencial. Distratores que trocam um "
+        "detalhe da norma ou da gramatica. Dificuldade MEDIA a ALTA. "
+        "Redacao so quando o edital pede."
+    ),
+    "FUNDEP": (
+        "FUNDEP: questoes diretas e objetivas, muito cobradas em Minas "
+        "Gerais, com texto base e interpretacao, cobrando o conteudo "
+        "essencial e a norma. Distratores que misturam o certo com o "
+        "quase certo. Dificuldade MEDIA. Redacao so quando o edital "
+        "pede."
+    ),
+    "IBAM": (
+        "IBAM: questoes diretas e objetivas, muito cobradas em "
+        "concursos municipais, com enunciado claro e alternativas "
+        "curtas, cobrando a letra da lei e o conteudo essencial, "
+        "sobretudo Direito Administrativo e Municipal. Distratores "
+        "simples, que trocam um conceito pelo outro. Dificuldade "
+        "MEDIA. Redacao so quando o edital pede."
+    ),
+    "FEPESE": (
+        "FEPESE: questoes diretas e objetivas, muito cobradas em Santa "
+        "Catarina, com texto base curto, cobrando o conteudo "
+        "especifico do cargo e a norma aplicada. Distratores que "
+        "testam a atencao ao detalhe. Dificuldade MEDIA. Redacao so "
+        "quando o edital pede."
+    ),
+    "LEGALLE": (
+        "Legalle: questoes diretas e objetivas, muito cobradas no Sul, "
+        "com enunciado claro e alternativas curtas, cobrando a LETRA "
+        "DA LEI e o conteudo essencial. Distratores que trocam prazos "
+        "e excecoes da norma. Dificuldade MEDIA. Redacao so quando o "
+        "edital pede."
+    ),
+    "OBJETIVA": (
+        "Objetiva: questoes diretas e objetivas, muito cobradas no Sul, "
+        "com enunciado curto e alternativas curtas, cobrando o "
+        "conteudo essencial da materia. Distratores simples, que "
+        "trocam um conceito pelo outro. Dificuldade MEDIA. Redacao so "
+        "quando o edital pede."
+    ),
+    "FAUEL": (
+        "FAUEL: questoes diretas e objetivas, muito cobradas no Parana, "
+        "com texto base curto e interpretacao, cobrando Portugues e o "
+        "conteudo essencial do cargo. Distratores que testam a leitura "
+        "atenta. Dificuldade MEDIA. Redacao so quando o edital pede."
+    ),
+}
+# Apelidos que o usuario pode digitar e que caem no perfil certo.
+APELIDOS_BANCA = {
+    "CEBRASPE": "CESPE",
+    "CESPE/CEBRASPE": "CESPE",
+    "INSTITUTO AOCP": "AOCP",
+    "INSTITUTO CONSULPLAN": "CONSULPLAN",
+    "CONSULPLAN": "CONSULPLAN",
+    "FUNDACAO CESGRANRIO": "CESGRANRIO",
+}
+# Bancas que cobram redacao / prova discursiva com frequencia.
+# As demais so cobram quando o edital do concurso pede - nesse caso
+# o usuario marca "esta banca cobra redacao" na tela do Concurso.
+BANCAS_COM_REDACAO = {
+    "CESPE", "FGV", "FCC", "VUNESP", "AOCP", "CESGRANRIO",
+    "CONSULPLAN", "IADES", "FUNDATEC",
 }
 PERFIL_BANCA_PADRAO = (
     "Banca de concurso publico: questoes no estilo e na dificuldade "
     "de concurso de verdade - texto base, interpretacao e aplicacao "
     "da norma, com distratores plausiveis. Dificuldade MEDIA a ALTA, "
-    "nunca questao basica de escola."
+    "nunca questao basica de escola. Redacao so quando o edital pede."
 )
 
 
-def _perfil_banca(banca):
-    # Descricao do estilo/dificuldade da banca, ou o perfil padrao.
+def _chave_banca(banca):
+    # Normaliza o nome digitado para a chave do perfil, se houver.
     if not banca:
-        return PERFIL_BANCA_PADRAO
-    texto = str(banca).upper()
-    for chave, perfil in PERFIS_BANCA.items():
+        return None
+    texto = str(banca).upper().strip()
+    if texto in APELIDOS_BANCA:
+        return APELIDOS_BANCA[texto]
+    for chave in PERFIS_BANCA:
         if chave in texto:
-            return perfil
+            return chave
+    return None
+
+
+def _perfil_banca(banca):
+    # Descricao do estilo/dificuldade da banca, ou o perfil padrao
+    # (quando o usuario digita uma banca que nao esta na lista).
+    chave = _chave_banca(banca)
+    if chave:
+        return PERFIS_BANCA[chave]
     return PERFIL_BANCA_PADRAO
+
+
+def _cobra_redacao(banca):
+    # True se a banca cobra redacao com frequencia. Banca fora da
+    # lista: False - o usuario marca a caixa na tela, se o edital
+    # do concurso dele pedir redacao.
+    chave = _chave_banca(banca)
+    return bool(chave and chave in BANCAS_COM_REDACAO)
+
+
+def _lista_bancas():
+    # Lista das bancas com perfil especifico, para a tela e a API.
+    return [
+        {"banca": chave, "redacao": chave in BANCAS_COM_REDACAO}
+        for chave in PERFIS_BANCA
+    ]
 
 # --- TEMAS DE REDACAO (v4) -------------------------------------------
 # Temas atuais e importantes para a sociedade. Cada prova do ENEM
@@ -1589,6 +1721,15 @@ def _gerar_prova_completa(materia, nivel, tema, quantidade, adaptada,
     return prova_completa, gabarito_texto, contagem, subtipos_unicos
 
 
+@app.get("/bancas")
+def listar_bancas():
+    """Lista as bancas com perfil especifico (estilo/dificuldade) e
+    se cada uma cobra redacao com frequencia. Banca fora da lista
+    usa o perfil padrao de concurso - o usuario pode digitar o nome
+    dela na tela do Concurso."""
+    return {"bancas": _lista_bancas(), "total": len(PERFIS_BANCA)}
+
+
 # ------------------------------------------------------------- ENEM (v3)
 def _gerar_proposta_redacao(client, tema_escolhido=None):
     """Proposta de redacao estilo ENEM: TEMA + textos motivadores.
@@ -2026,6 +2167,7 @@ def gerar_concurso_interativo_stream(
     banca: str = "CESPE",
     tema: str = "",
     token: str = "",
+    redacao: str = "",
 ):
     """Simulado do Concurso por banca, com barra de progresso (SSE)."""
     _usuario, erro = _verificar_acesso_pago(request, token)
@@ -2038,7 +2180,7 @@ def gerar_concurso_interativo_stream(
 
     def rodar(progresso):
         client = _get_client()
-        cobra_redacao = "redaç" in banca.lower()
+        cobra_redacao = _cobra_redacao(banca) or redacao in ("1", "true", "sim")
         blocos, _contagem, _subtipos, _info = \
             _gerar_blocos_com_retentativas(
                 client, materia, f"Concurso - {banca}", tema, quantidade,
@@ -3140,6 +3282,7 @@ def gerar_concurso_interativo(
     banca: str = "CESPE",
     tema: str = "",
     token: str = "",
+    redacao: str = "",
 ):
     """Simulado do Concurso por banca, para responder no site."""
     _usuario, erro = _verificar_acesso_pago(request, token)
@@ -3151,7 +3294,7 @@ def gerar_concurso_interativo(
         if quantidade > MAX_QUESTOES:
             quantidade = MAX_QUESTOES
         client = _get_client()
-        cobra_redacao = "redaç" in banca.lower()
+        cobra_redacao = _cobra_redacao(banca) or redacao in ("1", "true", "sim")
         blocos, _contagem, _subtipos, _info = \
             _gerar_blocos_com_retentativas(
                 client, materia, f"Concurso - {banca}", tema, quantidade,

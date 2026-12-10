@@ -38,8 +38,11 @@ footer{background:#0f172a;color:#e2e8f0;text-align:center;padding:24px 16px;bord
 footer a{color:#facc15;text-decoration:none;font-weight:bold}
 </style>
 </head><body><div class="container"><div class="header"><h2>🏛️ CONCURSO POR BANCA - RESPONDA NO SITE</h2><a href="/" style="color:#facc15">← Voltar</a><p style="margin-top:8px;opacity:.85;font-size:14px">Você responde aqui mesmo. O gabarito só aparece depois que você entregar a prova.</p></div><div class="card">
-<label>Banca Organizadora</label><select id="banca" onchange="verificaBanca()"><option>CESPE / Cebraspe - Cobra Redação e Certo/Errado</option><option>FGV - Cobra Redação</option><option>FCC - Cobra Redação</option><option>VUNESP - Cobra Redação</option><option>IBFC</option><option>AOCP - Cobra Redação</option><option>Quadrix</option><option>Cesgranrio - Cobra Redação</option><option>IDECAN</option></select>
+<label>Banca Organizadora</label><select id="banca" onchange="verificaBanca()"><option value="CESPE">CESPE / Cebraspe - Cobra Redação e Certo/Errado</option><option value="FGV">FGV - Cobra Redação</option><option value="FCC">FCC - Cobra Redação</option><option value="VUNESP">VUNESP - Cobra Redação</option><option value="AOCP">AOCP - Cobra Redação</option><option value="CESGRANRIO">Cesgranrio - Cobra Redação</option><option value="CONSULPLAN">Consulplan - Cobra Redação</option><option value="IADES">IADES - Cobra Redação</option><option value="FUNDATEC">Fundatec - Cobra Redação</option><option value="IBFC">IBFC</option><option value="QUADRIX">Quadrix</option><option value="IDECAN">IDECAN</option><option value="FUMARC">FUMARC</option><option value="FUNDEP">FUNDEP</option><option value="IBAM">IBAM</option><option value="FEPESE">FEPESE</option><option value="LEGALLE">Legalle</option><option value="OBJETIVA">Objetiva</option><option value="FAUEL">FAUEL</option><option value="OUTRA">Outra banca (digite o nome)</option></select>
+<div id="campoOutraBanca" style="display:none;margin-top:10px"><label style="margin-top:0">Qual banca?</label><input id="bancaOutra" placeholder="Ex: FGV, Cebraspe, FCC..."></div>
+<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin-top:12px"><input id="cobraRedacao" type="checkbox" style="width:20px;height:20px"> Essa banca cobra redação neste concurso</label>
 <div id="avisoRedacao" style="background:#fee2e2;padding:12px;border-radius:8px;margin-top:10px;display:none">📝 Essa banca COBRA REDAÇÃO, então já vou gerar uma proposta de redação junto!</div>
+<p style="font-size:13px;color:#64748b;margin-top:10px">As questões são NOVAS e INÉDITAS, geradas no estilo e na dificuldade da banca — o site não copia questões oficiais de nenhum ano.</p>
 <label>Matéria</label><select id="materia"><option>Português</option><option>Raciocínio Lógico</option><option>Informática</option><option>Direito Constitucional</option><option>Direito Administrativo</option></select>
 <label>Quantidade</label><input type="number" id="quantidade" value="20" min="1" max="60">
 <label>Cargo / Tema</label><input id="tema" placeholder="Ex: Professor, INSS">
@@ -140,9 +143,23 @@ async function bpLerStream(url, aoProgresso){
   }
   const e2 = new Error('A conexão com o servidor foi interrompida.'); e2.bpSemStream = true; throw e2;
 }
+var BANCAS_COM_REDACAO = ['CESPE','FGV','FCC','VUNESP','AOCP','CESGRANRIO','CONSULPLAN','IADES','FUNDATEC'];
+function bancaEscolhida(){
+  const sel=document.getElementById('banca');
+  if (sel.value === 'OUTRA') {
+    const outra = document.getElementById('bancaOutra').value.trim();
+    return outra || 'OUTRA';
+  }
+  return sel.value;
+}
 function verificaBanca(){
-  const b=document.getElementById('banca').value;
-  document.getElementById('avisoRedacao').style.display = b.includes('Redação') ? 'block' : 'none';
+  const sel=document.getElementById('banca');
+  const ehOutra = sel.value === 'OUTRA';
+  document.getElementById('campoOutraBanca').style.display = ehOutra ? 'block' : 'none';
+  const cobra = !ehOutra && BANCAS_COM_REDACAO.indexOf(sel.value) >= 0;
+  const chk = document.getElementById('cobraRedacao');
+  if (chk) chk.checked = cobra;
+  document.getElementById('avisoRedacao').style.display = cobra ? 'block' : 'none';
 }
 function renderProva(d){
   provaAtual = d;
@@ -167,13 +184,15 @@ function renderProva(d){
 }
 async function gerar(){
   const btn=document.getElementById('btnGerar');
-  const banca=document.getElementById('banca').value,materia=document.getElementById('materia').value,tema=document.getElementById('tema').value,quantidade=document.getElementById('quantidade').value;
+  const banca=bancaEscolhida(),materia=document.getElementById('materia').value,tema=document.getElementById('tema').value,quantidade=document.getElementById('quantidade').value;
+  const cobraRedacao=document.getElementById('cobraRedacao') && document.getElementById('cobraRedacao').checked ? '1' : '0';
+  if (banca === 'OUTRA') { alert('Digite o nome da banca para gerar a prova.'); btn.disabled=false; btn.innerText='⚖️ GERAR PROVA DA BANCA PARA RESPONDER'; return; }
   const total = parseInt(quantidade, 10) || 20;
   btn.disabled=true;btn.innerText='⏳ GERANDO NO ESTILO '+banca.split(' ')[0]+'...';
   document.getElementById('areaProva').innerHTML='';
   mostrarProgresso('Criando ' + total + ' questões no estilo ' + banca.split(' ')[0] + '... Pode levar alguns minutos — não feche a página.', 0, total);
   try{
-    const url='/gerar_concurso_interativo_stream?materia='+encodeURIComponent(materia)+'&banca='+encodeURIComponent(banca)+'&tema='+encodeURIComponent(tema)+'&quantidade='+quantidade;
+    const url='/gerar_concurso_interativo_stream?materia='+encodeURIComponent(materia)+'&banca='+encodeURIComponent(banca)+'&tema='+encodeURIComponent(tema)+'&quantidade='+quantidade+'&redacao='+cobraRedacao;
     const d = await bpLerStream(bpUrl(url), function(ev){ mostrarProgresso(ev.mensagem || 'Gerando...', ev.feitas || 0, ev.total || total); });
     esconderProgresso();
     if(d.redirect){location.href=d.redirect;}
@@ -184,7 +203,7 @@ async function gerar(){
     if (e.bpSemStream) {
       mostrarProgresso('Progresso indisponível, gerando no modo normal... aguarde.');
       try{
-        const url2='/gerar_concurso_interativo?materia='+encodeURIComponent(materia)+'&banca='+encodeURIComponent(banca)+'&tema='+encodeURIComponent(tema)+'&quantidade='+quantidade;
+        const url2='/gerar_concurso_interativo?materia='+encodeURIComponent(materia)+'&banca='+encodeURIComponent(banca)+'&tema='+encodeURIComponent(tema)+'&quantidade='+quantidade+'&redacao='+cobraRedacao;
         const r=await fetch(bpUrl(url2));const d=await r.json(); esconderProgresso();
         if(d.redirect){location.href=d.redirect;}
         else if(d.questoes) renderProva(d);
@@ -282,6 +301,7 @@ function htmlRaioX(raio){
   return html;
 }
 
+document.getElementById('cobraRedacao').addEventListener('change', function(){ document.getElementById('avisoRedacao').style.display = this.checked ? 'block' : 'none'; });
 verificaBanca();
 mostrarHistorico();
 </script>
