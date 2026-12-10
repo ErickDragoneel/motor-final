@@ -166,9 +166,11 @@ TAMANHO_LOTE = 10
 # ASSINATURA ATIVA (plano pago via Pix, em assinaturas.json).
 # A inicial, /login, /cadastro e /planos continuam livres.
 # Para mudar o prazo, mude so esta constante. Admins (Erick e
-# Bita), a familia cadastrada pelo Erick no painel (familia.json)
-# e quem entrou por codigo de escola/cursinho valido
-# (escolas.json) nao precisam de assinatura (ver _acesso_liberado).
+# Bita), a familia cadastrada pelo Erick no painel (familia.json),
+# os testadores beta/parceiros com a validade vigente
+# (testadores.json) e quem entrou por codigo de escola/cursinho
+# valido (escolas.json) nao precisam de assinatura (ver
+# _acesso_liberado).
 DATA_FIM_BETA = _date(2026, 12, 16)
 
 
@@ -193,17 +195,69 @@ def _beta_ativa(hoje=None):
 def _acesso_liberado(usuario):
     """True quando o usuario nao precisa pagar: admin (Erick e
     Bita), familia cadastrada pelo Erick no painel (/admin, lista
-    em familia.json), codigo de escola/cursinho valido e dentro
-    do prazo (lista em escolas.json) ou assinatura ativa (plano
-    pago via Pix). Usado por todos os portoes pos-beta, para nao
-    repetir a regra em cada rota."""
+    em familia.json, sem prazo), testador beta/parceiro com a
+    validade vigente (/admin, lista em testadores.json), codigo
+    de escola/cursinho valido e dentro do prazo (lista em
+    escolas.json) ou assinatura ativa (plano pago via Pix).
+    Usado por todos os portoes pos-beta, para nao repetir a regra
+    em cada rota."""
     if not usuario:
         return False
     if auth_mod.tem_acesso_gratuito(usuario):
         return True
+    if auth_mod.eh_testador(usuario.get("email", "")):
+        return True
     if auth_mod.acesso_escola_ativo(usuario):
         return True
     return pag_mod.assinatura_ativa(usuario["id"])
+
+
+def _aviso_assinatura(usuario):
+    """Mensagem para quem esta sem acesso pago, quando ha algo
+    especifico a dizer. Testador com o periodo terminado: convite
+    para assinar (nunca uma tela de bloqueio). Testador cujo
+    periodo ainda nao comecou: avisa a data de inicio. Qualquer
+    outro usuario sem assinatura: None (vale a mensagem padrao)."""
+    if not usuario:
+        return None
+    registro = auth_mod.buscar_testador(usuario.get("email", ""))
+    if not registro:
+        return None
+    if auth_mod.testador_expirado(usuario.get("email", "")):
+        return (f"Seu período gratuito terminou em "
+                f"{registro.get('valido_ate', '')} — faça a "
+                f"assinatura para continuar usando o Banco de "
+                f"Provas.")
+    if auth_mod.testador_ainda_nao_comecou(usuario.get("email", "")):
+        return (f"Seu período gratuito começa em "
+                f"{registro.get('inicio', '')} — faça a assinatura "
+                f"para usar agora, ou aguarde o início do período.")
+    return None
+
+
+def _erro_assinatura(usuario, acao="gerar provas"):
+    """Erro padrao do portao pos-beta para quem esta logado mas sem
+    acesso liberado: exige_assinatura com redirect /planos, ou
+    seja, um CONVITE para assinar, nao uma tela de bloqueio. Para
+    testador com o periodo terminado, a mensagem diz isso com a
+    data do fim (e o campo 'motivo' marca o caso)."""
+    aviso = _aviso_assinatura(usuario)
+    if aviso and auth_mod.testador_expirado(
+            (usuario or {}).get("email", "")):
+        motivo = "periodo_gratuito_terminou"
+    elif aviso:
+        motivo = "periodo_gratuito_nao_comecou"
+    else:
+        motivo = "sem_assinatura"
+    return {
+        "erro": (aviso or ("Sua assinatura nao esta ativa. Assine "
+                           f"um plano para continuar {acao}.")),
+        "aviso_assinatura": aviso,
+        "motivo": motivo,
+        "exige_assinatura": True,
+        "redirect": "/planos",
+        "fim_beta": "2026-12-16",
+    }
 
 
 def _verificar_acesso_pago(request, token_extra=""):
@@ -212,7 +266,10 @@ def _verificar_acesso_pago(request, token_extra=""):
     da beta: sem login -> erro com exige_login e redirect /login;
     logado sem assinatura ativa e sem acesso gratuito (admin ou
     familia) -> erro com exige_assinatura e redirect /planos.
-    Admins e familia passam sem assinatura."""
+    Admins e familia passam sem assinatura. Testador com o
+    periodo gratuito terminado usa o MESMO fluxo (exige_assinatura
+    -> /planos), com a mensagem "Seu período gratuito terminou
+    — faça a assinatura para continuar"."""
     usuario = _usuario_do_token(request)
     if not usuario and token_extra:
         usuario = auth_mod.verificar_token(token_extra.strip())
@@ -228,13 +285,7 @@ def _verificar_acesso_pago(request, token_extra=""):
         }
     if _acesso_liberado(usuario):
         return usuario, None
-    return usuario, {
-        "erro": ("Sua assinatura nao esta ativa. Assine um plano "
-                 "para continuar gerando provas."),
-        "exige_assinatura": True,
-        "redirect": "/planos",
-        "fim_beta": "2026-12-16",
-    }
+    return usuario, _erro_assinatura(usuario, "gerando provas")
 LETRAS = ["A", "B", "C", "D", "E"]
 
 # Subtipos conhecidos para os temas mais pedidos. A IA recebe esta lista
@@ -2818,11 +2869,8 @@ async def corrigir_prova_foto(
                              "provas por foto. Sem login, o resultado nao "
                              "pode ser salvo por turma.")}
         if not _beta_ativa() and not _acesso_liberado(usuario):
-            return {"erro": ("Sua assinatura nao esta ativa. Assine um "
-                             "plano para continuar corrigindo provas por "
-                             "foto."),
-                    "exige_assinatura": True, "redirect": "/planos",
-                    "fim_beta": "2026-12-16"}
+            return _erro_assinatura(
+                usuario, "corrigindo provas por foto")
         turma_norm = (turma or "").strip()
         aluno_norm = (aluno or "").strip()
         if not turma_norm:
@@ -2994,8 +3042,8 @@ def api_provas_professor(request: Request):
     if not usuario:
         return {"erro": "Faca login para ver as provas.", "provas": []}
     if not _beta_ativa() and not _acesso_liberado(usuario):
-        return {"erro": "Sua assinatura nao esta ativa. Assine um plano.",
-                "exige_assinatura": True, "redirect": "/planos", "provas": []}
+        return {**_erro_assinatura(usuario, "ver suas provas"),
+                "provas": []}
     return {"provas": _listar_provas_professor()}
 
 
@@ -3007,8 +3055,7 @@ def api_criar_prova_professor(request: Request, dados: ProvaProfessorManual):
     if not usuario:
         return {"erro": "Faca login para salvar uma prova."}
     if not _beta_ativa() and not _acesso_liberado(usuario):
-        return {"erro": "Sua assinatura nao esta ativa. Assine um plano.",
-                "exige_assinatura": True, "redirect": "/planos"}
+        return _erro_assinatura(usuario, "salvar provas")
     titulo = (dados.titulo or "").strip() or "Prova com gabarito digitado"
     gabaritos = _parse_gabarito_manual(dados.gabarito)
     if not gabaritos:
@@ -3034,8 +3081,7 @@ def api_turmas(request: Request):
     if not usuario:
         return {"erro": "Faca login para ver suas turmas.", "turmas": []}
     if not _beta_ativa() and not _acesso_liberado(usuario):
-        return {"erro": "Sua assinatura nao esta ativa. Assine um plano.",
-                "exige_assinatura": True, "redirect": "/planos",
+        return {**_erro_assinatura(usuario, "ver suas turmas"),
                 "turmas": []}
     correcoes = [c for c in _carregar_json_local(ARQ_CORRECOES_PROVA, [])
                  if c.get("user_id") == usuario["id"]]
@@ -3076,8 +3122,7 @@ def api_turma_detalhe(request: Request, nome: str):
         return {"erro": "Faca login para ver a turma.",
                 "turma": nome, "alunos": []}
     if not _beta_ativa() and not _acesso_liberado(usuario):
-        return {"erro": "Sua assinatura nao esta ativa. Assine um plano.",
-                "exige_assinatura": True, "redirect": "/planos",
+        return {**_erro_assinatura(usuario, "ver a turma"),
                 "turma": nome, "alunos": []}
     correcoes = [c for c in _carregar_json_local(ARQ_CORRECOES_PROVA, [])
                  if c.get("user_id") == usuario["id"]
@@ -3515,10 +3560,8 @@ def entregar_prova(entrega: EntregaProva):
                     "exige_login": True, "redirect": "/login",
                     "fim_beta": "2026-12-16"}
         if not _acesso_liberado(usuario_entrega):
-            return {"erro": ("Sua assinatura nao esta ativa. Assine um "
-                             "plano para entregar a prova."),
-                    "exige_assinatura": True, "redirect": "/planos",
-                    "fim_beta": "2026-12-16"}
+            return _erro_assinatura(usuario_entrega,
+                                    "entregar a prova")
     prova = PROVAS_ATIVAS.get(entrega.prova_id)
     if not prova:
         return {"erro": "Prova nao encontrada ou expirada (o servidor "
@@ -3754,6 +3797,8 @@ def api_acesso(request: Request):
     else:
         redirect = None
     escola = auth_mod.escola_do_usuario(usuario) if usuario else None
+    registro_testador = (auth_mod.buscar_testador(
+        usuario.get("email", "")) if usuario else None)
     return {
         "beta_ativa": beta,
         "fim_beta": "2026-12-16",
@@ -3761,6 +3806,19 @@ def api_acesso(request: Request):
         "assinatura_ativa": liberado,
         "familia": bool(usuario and auth_mod.eh_familia(
             usuario.get("email", ""))),
+        "testador": bool(usuario and auth_mod.eh_testador(
+            usuario.get("email", ""))),
+        # Quando a pessoa e testadora (vigente ou nao), a tela
+        # sabe o intervalo e o status, e recebe o aviso para
+        # mostrar em /planos quando o periodo ja terminou.
+        "testador_info": ({
+            "inicio": registro_testador.get("inicio", ""),
+            "valido_ate": registro_testador.get("valido_ate", ""),
+            "status": auth_mod._status_testador(registro_testador),
+        } if registro_testador else None),
+        "aviso_assinatura": (
+            _aviso_assinatura(usuario)
+            if (usuario and not beta and not liberado) else None),
         "acesso_gratuito": bool(usuario and auth_mod.tem_acesso_gratuito(
             usuario)),
         # Codigo de escola/cursinho vinculado a conta (None quando
@@ -3804,6 +3862,7 @@ def api_admin_resumo(request: Request):
         "corretor_ia": auth_mod.resumo_corretor_ia(),
         "assinaturas_ativas": pag_mod.contar_assinaturas_ativas(),
         "familia": auth_mod.listar_familia(),
+        "testadores": auth_mod.listar_testadores(),
         "escolas": [auth_mod.resumo_escola(e["codigo"])
                     for e in auth_mod.listar_escolas()],
     }
@@ -3871,6 +3930,79 @@ class NovaEscola(BaseModel):
 class EmailsEscola(BaseModel):
     emails: str = ""
     tipo_padrao: str = "aluno"
+
+
+@app.get("/api/admin/testadores")
+def api_admin_testadores(request: Request):
+    """Lista de testadores beta/parceiros (so admin)."""
+    _admin, erro = _exigir_admin(request)
+    if erro:
+        return {"erro": erro, "testadores": []}
+    return {"testadores": auth_mod.listar_testadores()}
+
+
+class NovoTestador(BaseModel):
+    email: str = ""
+    nome: str = ""
+    meses: int = 2
+    inicio: str = ""
+    valido_ate: str = ""
+
+
+@app.post("/api/admin/testadores")
+def api_admin_adicionar_testador(request: Request, dados: NovoTestador):
+    """Cadastra um testador beta/parceiro com acesso gratuito por
+    prazo (so admin). A pessoa precisa ja ter conta no site: o
+    e-mail da lista tem de ser o mesmo e-mail da conta dela. Sem
+    'valido_ate', a validade e hoje + meses (padrao 2 meses)."""
+    _admin, erro = _exigir_admin(request)
+    if erro:
+        return {"erro": erro}
+    registro, erro2 = auth_mod.adicionar_testador(
+        dados.email, dados.nome, meses=dados.meses,
+        inicio=dados.inicio or None,
+        valido_ate=dados.valido_ate or None)
+    if erro2:
+        return {"erro": erro2}
+    return {"testador": registro,
+            "testadores": auth_mod.listar_testadores()}
+
+
+class EditarTestador(BaseModel):
+    inicio: str = ""
+    valido_ate: str = ""
+    meses: int = 0
+
+
+@app.put("/api/admin/testadores/{email}")
+def api_admin_editar_testador(request: Request, email: str,
+                              dados: EditarTestador):
+    """Muda as datas de um testador (so admin): inicio, fim ou
+    meses (o fim e recalculado como inicio + meses quando so os
+    meses sao informados)."""
+    _admin, erro = _exigir_admin(request)
+    if erro:
+        return {"erro": erro}
+    registro, erro2 = auth_mod.editar_testador(
+        email, inicio=dados.inicio or None,
+        valido_ate=dados.valido_ate or None,
+        meses=dados.meses or None)
+    if erro2:
+        return {"erro": erro2}
+    return {"testador": registro,
+            "testadores": auth_mod.listar_testadores()}
+
+
+@app.delete("/api/admin/testadores/{email}")
+def api_admin_remover_testador(request: Request, email: str):
+    """Tira um e-mail da lista de testadores (so admin). A partir
+    dai, a pessoa volta a precisar de assinatura ativa."""
+    _admin, erro = _exigir_admin(request)
+    if erro:
+        return {"erro": erro}
+    if not auth_mod.remover_testador(email):
+        return {"erro": "Esse e-mail nao esta na lista de testadores."}
+    return {"ok": True, "testadores": auth_mod.listar_testadores()}
 
 
 @app.get("/api/admin/escolas")
@@ -4039,6 +4171,8 @@ def api_assinatura(request: Request):
         return {"ativo": bool(gratuito or escola_ativa),
                 "familia": bool(usuario and auth_mod.eh_familia(
                     usuario.get("email", ""))),
+                "testador": bool(usuario and auth_mod.eh_testador(
+                    usuario.get("email", ""))),
                 "acesso_gratuito": gratuito,
                 "escola": ({
                     "codigo": escola["codigo"],
@@ -4053,6 +4187,8 @@ def api_assinatura(request: Request):
         "ativo": bool(gratuito or escola_ativa
                       or pag_mod.assinatura_ativa(usuario["id"])),
         "familia": bool(usuario and auth_mod.eh_familia(
+            usuario.get("email", ""))),
+        "testador": bool(usuario and auth_mod.eh_testador(
             usuario.get("email", ""))),
         "acesso_gratuito": gratuito,
         "escola": ({

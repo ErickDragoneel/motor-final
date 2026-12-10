@@ -56,6 +56,21 @@ input{width:100%;padding:11px;border:2px solid #e2e8f0;border-radius:8px;font-si
 <button class="btn" onclick="adicionarFamiliar()">Adicionar à família</button>
 <div id="listaFamilia" style="margin-top:12px"></div></div>
 
+<div class="card"><h3>🧪 Testadores Beta / Parceiros — 2 meses grátis</h3>
+<p style="font-size:13px;color:#64748b;margin-top:6px">Para quem ajudou no beta e ganhou acesso gratuito por prazo — por exemplo, os professores da escola estadual que testaram no início. <b>Não é a lista da família:</b> a família não tem prazo; aqui cada pessoa tem um período, do início ao fim. O início padrão é <b>16/02/2027</b> (início do período letivo — mude a data se o período começar noutro dia). Quando o período termina, a pessoa não é bloqueada com uma tela de erro: ao tentar usar o site, ela vai para a página de planos com a mensagem "Seu período gratuito terminou — faça a assinatura para continuar". A pessoa precisa já ter conta no site: o e-mail da lista tem de ser o mesmo e-mail da conta dela. O site <b>não envia e-mail nem SMS sozinho</b>: copie a mensagem pronta de cada testador e mande por WhatsApp ou e-mail.</p>
+<label for="testEmail">E-mail do testador</label>
+<input id="testEmail" type="email" placeholder="ex.: professor@escola.com">
+<label for="testNome">Nome (opcional)</label>
+<input id="testNome" type="text" placeholder="ex.: Professora Ana">
+<label for="testInicio">Início do período gratuito</label>
+<input id="testInicio" type="date" value="2027-02-16" onchange="atualizarValidadeTestador()">
+<label for="testMeses">Quantos meses de acesso gratuito?</label>
+<select id="testMeses" onchange="atualizarValidadeTestador()" style="width:100%;padding:11px;border:2px solid #e2e8f0;border-radius:8px;font-size:14px"><option value="1">1 mês</option><option value="2" selected>2 meses</option><option value="3">3 meses</option></select>
+<label for="testValidoAte">Válido até (calculado: início + meses — você pode mudar a data se quiser)</label>
+<input id="testValidoAte" type="date">
+<button class="btn" onclick="adicionarTestador()">Adicionar testador</button>
+<div id="listaTestadores" style="margin-top:12px"></div></div>
+
 <div class="card"><h3>🏫 Escolas e cursinhos — código por escola</h3>
 <p style="font-size:13px;color:#64748b;margin-top:6px">A escola paga um pacote fechado e os professores e alunos dela entram sem pagar individualmente, com um código (ex.: SERMAIS-2027). Você cria o código, cola a lista de e-mails liberados e cada um cria a própria conta com a própria senha no /cadastro. Você nunca cria senha para ninguém e nunca vê senha de ninguém aqui.</p>
 <label for="escNome">Nome da escola ou do cursinho</label>
@@ -104,6 +119,98 @@ function mostrarFamilia(familia){
     familia.map(function(x){ return '<tr><td>' + esc(x.nome || '—') + '</td><td>' + esc(x.email) + '</td><td>' + esc(x.adicionado_em || '') + '</td><td><button onclick="removerFamiliar(\'' + esc(x.email) + '\')">Remover</button></td></tr>'; }).join('') + '</table>'
     : '<p class="vazio">Ninguém da família cadastrado ainda — adicione o e-mail de quem você quer liberar.</p>';
 }
+function somarMesesData(data, meses){
+  const d = new Date(data.getFullYear(), data.getMonth() + meses, data.getDate());
+  return d.toISOString().slice(0, 10);
+}
+function atualizarValidadeTestador(){
+  const meses = parseInt(document.getElementById('testMeses').value, 10) || 2;
+  const inicio = document.getElementById('testInicio').value || '2027-02-16';
+  const partes = inicio.split('-');
+  const d0 = new Date(parseInt(partes[0], 10), parseInt(partes[1], 10) - 1, parseInt(partes[2], 10));
+  document.getElementById('testValidoAte').value = somarMesesData(d0, meses);
+}
+function copiarTexto(texto, ok){
+  function feito(){ alert(ok || 'Mensagem copiada! Cole no WhatsApp ou no e-mail.'); }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(texto).then(feito, function(){ copiarTextoFallback(texto); feito(); });
+  } else { copiarTextoFallback(texto); feito(); }
+}
+function copiarTextoFallback(texto){
+  const ta = document.createElement('textarea');
+  ta.value = texto; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); } catch (e) {}
+  document.body.removeChild(ta);
+}
+function mensagemTestador(x){
+  const site = window.location.origin;
+  return 'Olá' + (x.nome ? ', ' + x.nome : '') + '! Você ganhou acesso gratuito ao Banco de Provas Brasil por ajudar no beta.\n\n'
+    + 'Seu período gratuito: de ' + (x.inicio || '') + ' até ' + (x.valido_ate || '') + '.\n'
+    + 'Para usar, crie sua conta (se ainda não tiver) em ' + site + '/cadastro com este mesmo e-mail (' + x.email + ') e sua própria senha. Depois é só entrar em ' + site + ' e gerar provas.\n\n'
+    + 'Quando o período terminar, é só assinar um plano em ' + site + '/planos para continuar usando. Obrigado por testar!';
+}
+async function adicionarTestador(){
+  const email = document.getElementById('testEmail').value.trim();
+  const nome = document.getElementById('testNome').value.trim();
+  const inicio = document.getElementById('testInicio').value;
+  const validoAte = document.getElementById('testValidoAte').value;
+  if (!email) { alert('Digite o e-mail do testador.'); return; }
+  if (!inicio) { alert('Escolha a data de início do período.'); return; }
+  if (!validoAte) { alert('Escolha a data de "válido até".'); return; }
+  const r = await fetch('/api/admin/testadores', {method: 'POST', headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token()}, body: JSON.stringify({email: email, nome: nome, meses: parseInt(document.getElementById('testMeses').value, 10) || 2, inicio: inicio, valido_ate: validoAte})});
+  const d = await r.json();
+  if (d.erro) { alert(d.erro); return; }
+  document.getElementById('testEmail').value = '';
+  document.getElementById('testNome').value = '';
+  atualizarValidadeTestador();
+  mostrarTestadores(d.testadores);
+}
+async function removerTestador(email){
+  if (!confirm('Tirar ' + email + ' da lista de testadores? A partir daí, essa pessoa volta a precisar de assinatura.')) { return; }
+  const r = await fetch('/api/admin/testadores/' + encodeURIComponent(email), {method: 'DELETE', headers: {'Authorization': 'Bearer ' + token()}});
+  const d = await r.json();
+  if (d.erro) { alert(d.erro); return; }
+  mostrarTestadores(d.testadores);
+}
+function mostrarTestadores(testadores){
+  const lt = document.getElementById('listaTestadores');
+  lt.innerHTML = (testadores && testadores.length) ? '<table><tr><th>Nome</th><th>E-mail</th><th>Válido de</th><th>Válido até</th><th>Status</th><th></th></tr>' +
+    testadores.map(function(x){ return '<tr><td>' + esc(x.nome || '—') + '</td><td>' + esc(x.email) + '</td><td>' + esc(x.inicio || '—') + '</td><td>' + esc(x.valido_ate || '—') + '</td><td>' + esc(x.status || (x.vigente ? 'Ativo' : 'Vencido')) + '</td><td><button onclick="copiarMensagemTestador(\'' + esc(x.email) + '\')">Copiar mensagem</button> <button onclick="editarTestador(\'' + esc(x.email) + '\', \'' + esc(x.inicio || '') + '\', \'' + esc(x.valido_ate || '') + '\')">Editar datas</button> <button onclick="removerTestador(\'' + esc(x.email) + '\')">Remover</button></td></tr>'; }).join('') + '</table>'
+    : '<p class="vazio">Nenhum testador cadastrado ainda — adicione o e-mail de quem ajudou no beta.</p>';
+}
+async function copiarMensagemTestador(email){
+  const r = await fetch('/api/admin/testadores', {headers: {'Authorization': 'Bearer ' + token()}});
+  const d = await r.json();
+  const x = (d.testadores || []).find(function(t){ return t.email === email; });
+  if (!x) { alert('Testador não encontrado.'); return; }
+  copiarTexto(mensagemTestador(x));
+}
+async function editarTestador(email, inicioAtual, fimAtual){
+  const novoInicio = prompt('Início do período gratuito (AAAA-MM-DD):', inicioAtual || '2027-02-16');
+  if (novoInicio === null) { return; }
+  const novoFim = prompt('Fim do período gratuito (AAAA-MM-DD):', fimAtual || '');
+  if (novoFim === null) { return; }
+  const r = await fetch('/api/admin/testadores/' + encodeURIComponent(email), {method: 'PUT', headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token()}, body: JSON.stringify({inicio: novoInicio.trim(), valido_ate: novoFim.trim()})});
+  const d = await r.json();
+  if (d.erro) { alert(d.erro); return; }
+  mostrarTestadores(d.testadores);
+}
+function mensagemEscola(x){
+  const site = window.location.origin;
+  return 'Olá! A ' + x.nome + ' fechou o Banco de Provas Brasil e vocês já podem usar.\n\n'
+    + 'Código da escola: ' + x.codigo + ' (válido até ' + x.fim + ')\n\n'
+    + 'Como entrar:\n'
+    + '1. Acesse ' + site + '/cadastro\n'
+    + '2. Crie sua conta com o seu e-mail e a sua própria senha\n'
+    + '3. Digite o código ' + x.codigo + ' e escolha se você é professor(a) ou aluno(a)\n\n'
+    + 'Depois é só entrar em ' + site + ' e gerar provas. Qualquer dúvida, fale com a coordenação!';
+}
+async function copiarMensagemEscola(codigo){
+  const r = await fetch('/api/admin/escolas/' + encodeURIComponent(codigo), {headers: {'Authorization': 'Bearer ' + token()}});
+  const d = await r.json();
+  if (d.erro || !d.escola) { alert(d.erro || 'Escola não encontrada.'); return; }
+  copiarTexto(mensagemEscola(d.escola));
+}
 async function criarEscola(){
   const nome = document.getElementById('escNome').value.trim();
   if (!nome) { alert('Digite o nome da escola ou do cursinho.'); return; }
@@ -123,7 +230,7 @@ function mostrarEscolas(escolas){
   le.innerHTML = '<table><tr><th>Código</th><th>Escola</th><th>Pacote</th><th>Válido até</th><th>Professores</th><th>Alunos</th><th>Status</th><th></th></tr>' +
     escolas.map(function(x){
       const status = !x.ativo ? 'Desativado' : (x.vigente ? 'Ativo' : 'Vencido em ' + esc(x.fim));
-      return '<tr><td><b>' + esc(x.codigo) + '</b></td><td>' + esc(x.nome) + '</td><td>' + esc(x.tipo === 'cursinho' ? 'Cursinho' : 'Escola') + ' ' + esc(x.pacote) + '</td><td>' + esc(x.fim) + '</td><td>' + x.professores + '/' + x.max_professores + ' (faltam ' + x.professores_restantes + ')</td><td>' + x.alunos + '/' + x.max_alunos + ' (faltam ' + x.alunos_restantes + ')</td><td>' + status + '</td><td><button onclick="verEscola(\'' + esc(x.codigo) + '\')">Ver detalhes</button> ' + (x.ativo ? '<button onclick="desativarEscola(\'' + esc(x.codigo) + '\')">Desativar</button>' : '<button onclick="ativarEscola(\'' + esc(x.codigo) + '\')">Ativar</button>') + '</td></tr>';
+      return '<tr><td><b>' + esc(x.codigo) + '</b></td><td>' + esc(x.nome) + '</td><td>' + esc(x.tipo === 'cursinho' ? 'Cursinho' : 'Escola') + ' ' + esc(x.pacote) + '</td><td>' + esc(x.fim) + '</td><td>' + x.professores + '/' + x.max_professores + ' (faltam ' + x.professores_restantes + ')</td><td>' + x.alunos + '/' + x.max_alunos + ' (faltam ' + x.alunos_restantes + ')</td><td>' + status + '</td><td><button onclick="verEscola(\'' + esc(x.codigo) + '\')">Ver detalhes</button> <button onclick="copiarMensagemEscola(\'' + esc(x.codigo) + '\')">Copiar mensagem</button> ' + (x.ativo ? '<button onclick="desativarEscola(\'' + esc(x.codigo) + '\')">Desativar</button>' : '<button onclick="ativarEscola(\'' + esc(x.codigo) + '\')">Ativar</button>') + '</td></tr>';
     }).join('') + '</table>';
 }
 async function verEscola(codigo){
@@ -210,6 +317,9 @@ async function carregar(){
   document.getElementById('iaCorrigidasMes').textContent = d.corretor_ia.corrigidas_mes + ' redações';
   document.getElementById('iaChave').textContent = d.corretor_ia.chave_configurada ? 'Sim — IA pronta para corrigir' : 'Não — configure a OPENAI_API_KEY no Render';
   mostrarFamilia(d.familia);
+  if (!document.getElementById('testInicio').value) { document.getElementById('testInicio').value = '2027-02-16'; }
+  atualizarValidadeTestador();
+  mostrarTestadores(d.testadores || []);
   mostrarEscolas(d.escolas || []);
   const lr = document.getElementById('listaRedacoes');
   lr.innerHTML = d.redacoes.length ? '<table><tr><th>Aluno</th><th>Tema</th><th>Prova</th><th>Data</th><th>Motivo</th></tr>' +

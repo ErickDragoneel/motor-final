@@ -75,6 +75,16 @@ function mostrar(html, classe){ document.getElementById('msg').innerHTML = '<div
 
 async function carregar(){
   if (!token()) { window.location.href = '/login'; return; }
+  // Quem veio do portao pos-beta (ex.: testador com o periodo
+  // gratuito terminado) ve o motivo aqui, em cima dos planos:
+  // "Seu período gratuito terminou — faça a assinatura para
+  // continuar". O aviso vem de /api/acesso e some depois de
+  // mostrado uma vez.
+  try {
+    var ra = await fetch('/api/acesso', {headers:{'Authorization':'Bearer '+token()}});
+    var da = await ra.json();
+    if (da.aviso_assinatura) { mostrar(da.aviso_assinatura, 'aviso'); }
+  } catch (e) {}
   var r = await fetch('/api/assinatura', {headers:{'Authorization':'Bearer '+token()}});
   var d = await r.json();
   if (d.erro) { mostrar(d.erro, 'erro'); return; }
@@ -92,10 +102,14 @@ async function carregar(){
   }
   var p = await fetch('/api/planos');
   var pd = await p.json();
-  if (!pd.mercado_pago_configurado && !pd.modo_teste) {
-    mostrar('O pagamento ainda não está configurado. O Erick precisa colocar a chave do Mercado Pago no Render antes de receber Pix.', 'aviso');
-  } else if (pd.modo_teste) {
-    mostrar('MODO DE TESTE ligado: os Pix gerados aqui são fictícios e não cobram nada de verdade.', 'aviso');
+  // Nao apagar o aviso do periodo gratuito terminado (mostrado
+  // acima): ele e mais importante que o aviso de modo de teste.
+  if (!document.getElementById('msg').innerHTML) {
+    if (!pd.mercado_pago_configurado && !pd.modo_teste) {
+      mostrar('O pagamento ainda não está configurado. O Erick precisa colocar a chave do Mercado Pago no Render antes de receber Pix.', 'aviso');
+    } else if (pd.modo_teste) {
+      mostrar('MODO DE TESTE ligado: os Pix gerados aqui são fictícios e não cobram nada de verdade.', 'aviso');
+    }
   }
 }
 

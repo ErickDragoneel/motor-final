@@ -58,6 +58,7 @@ ARQ_HISTORICO = BASE_DIR / "historico.json"
 ARQ_REDACOES = BASE_DIR / "redacoes.json"
 ARQ_REDACOES_CORRIGIDAS = BASE_DIR / "redacoes_corrigidas.json"
 ARQ_FAMILIA = BASE_DIR / "familia.json"
+ARQ_TESTADORES = BASE_DIR / "testadores.json"
 ARQ_ESCOLAS = BASE_DIR / "escolas.json"
 # corretores.json (versao anterior, lista de corretores humanos)
 # nao e mais usado: o corretor e uma IA, nao ha contratacao humana.
@@ -409,12 +410,16 @@ def eh_familia_por_id(user_id):
 
 def tem_acesso_gratuito(usuario):
     """True quando o usuario nao precisa pagar: admin (Erick e
-    Bita) ou familia cadastrada pelo Erick no painel."""
+    Bita), familia cadastrada pelo Erick no painel (sem prazo) ou
+    testador beta/parceiro com a validade ainda vigente (ver
+    eh_testador). Testador vencido volta a precisar de assinatura."""
     if not usuario:
         return False
     if usuario.get("papel") == "admin":
         return True
-    return eh_familia(usuario.get("email", ""))
+    if eh_familia(usuario.get("email", "")):
+        return True
+    return eh_testador(usuario.get("email", ""))
 
 
 def adicionar_familia(email, nome=""):
@@ -447,6 +452,258 @@ def remover_familia(email):
     if len(nova) == len(familia):
         return False
     _salvar_familia(nova)
+    return True
+
+# ------------------------------------------------------------------ testadores
+# TESTADORES BETA / PARCEIROS - ACESSO GRATUITO COM PRAZO (v4, 10/12/2026,
+# SEM criar v5):
+# Lista SEPARADA da familia. A familia e so para a familia do Erick
+# (mae, irmao...) e nao tem prazo. Os testadores sao os professores
+# da escola estadual da mae dele (e outros parceiros) que ajudaram
+# no beta e ganharam 2 meses gratis: eles entram aqui, com INICIO e
+# FIM configuraveis, e nao na familia.
+# A validade NAO comeca na data do cadastro: o INICIO padrao e
+# 16/02/2027 (quando comeca o periodo letivo - a data exata ainda
+# nao e certa, por isso o Erick pode mudar no painel) e o FIM e
+# inicio + meses (padrao 2 meses: 16/02/2027 a 16/04/2027). O
+# acesso so vale DENTRO desse intervalo: antes do inicio, negado;
+# depois do fim, negado - e quem tenta acessar depois do fim nao
+# ve uma tela de bloqueio: o portao pos-beta em app.py devolve
+# exige_assinatura (redirect /planos) com a mensagem "Seu periodo
+# gratuito terminou - faca a assinatura para continuar". A lista
+# fica em testadores.json (JSON local, como familia.json). Cada
+# registro tem: email, nome, criado_em (so a data do cadastro,
+# para controle - NAO e o inicio da validade), inicio e valido_ate
+# (AAAA-MM-DD, inclusive nos dois extremos).
+INICIO_PADRAO_TESTADOR = _date(2027, 2, 16)
+def _inicio_testador(registro):
+    """Data de inicio da validade. Registros antigos (sem 'inicio')
+    usam o inicio padrao (16/02/2027)."""
+    try:
+        return _date.fromisoformat(
+            (registro or {}).get("inicio") or
+            INICIO_PADRAO_TESTADOR.isoformat())
+    except ValueError:
+        return INICIO_PADRAO_TESTADOR
+
+
+def _fim_testador(registro):
+    """Data de fim da validade (valido_ate). Sem data valida,
+    considera vencido (retorna uma data no passado)."""
+    try:
+        return _date.fromisoformat((registro or {}).get("valido_ate", ""))
+    except ValueError:
+        return _date(2000, 1, 1)
+
+
+def _status_testador(registro, hoje=None):
+    """'Ativo' (dentro do intervalo), 'Ainda não começou' (antes
+    do inicio) ou 'Vencido' (depois do fim)."""
+    hoje = hoje or _hoje_escola()
+    if hoje < _inicio_testador(registro):
+        return "Ainda não começou"
+    if hoje > _fim_testador(registro):
+        return "Vencido"
+    return "Ativo"
+
+
+def listar_testadores():
+    """Testadores com a validade calculada: cada registro devolve
+    tambem 'inicio', 'vigente' (True/False) e 'status' ('Ativo',
+    'Ainda não começou' ou 'Vencido'). Os campos guardados em
+    testadores.json nao sao alterados."""
+    hoje = _hoje_escola()
+    saida = []
+    for t in _carregar_json(ARQ_TESTADORES, []):
+        registro = dict(t)
+        registro["inicio"] = _inicio_testador(registro).isoformat()
+        registro["vigente"] = _testador_vigente(registro, hoje)
+        registro["status"] = _status_testador(registro, hoje)
+        saida.append(registro)
+    return saida
+
+
+def _salvar_testadores(testadores):
+    _salvar_json(ARQ_TESTADORES, testadores)
+
+
+def _testador_vigente(registro, hoje=None):
+    """True quando a data de hoje esta DENTRO do intervalo de
+    validade: inicio <= hoje <= valido_ate (os dois extremos
+    valem). Antes do inicio ou depois do fim, False."""
+    hoje = hoje or _hoje_escola()
+    return (_inicio_testador(registro) <= hoje
+            <= _fim_testador(registro))
+
+
+def testador_expirado(email):
+    """True quando o e-mail esta na lista e a validade JA passou
+    (hoje > valido_ate). E o que o portao usa para mostrar a
+    mensagem 'Seu periodo gratuito terminou - faca a assinatura'."""
+    registro = buscar_testador(email)
+    if not registro:
+        return False
+    return _hoje_escola() > _fim_testador(registro)
+
+
+def testador_ainda_nao_comecou(email):
+    """True quando o e-mail esta na lista mas o periodo ainda nao
+    comecou (hoje < inicio)."""
+    registro = buscar_testador(email)
+    if not registro:
+        return False
+    return _hoje_escola() < _inicio_testador(registro)
+
+
+def buscar_testador(email):
+    """Devolve o registro do testador pelo e-mail, ou None."""
+    email = (email or "").strip().lower()
+    for t in _carregar_json(ARQ_TESTADORES, []):
+        if t.get("email", "").lower() == email:
+            return t
+    return None
+
+
+def eh_testador(email):
+    """True quando o e-mail esta na lista de testadores E hoje
+    esta dentro do intervalo de validade (inicio <= hoje <=
+    valido_ate). Antes do inicio ou depois do fim, False."""
+    email = (email or "").strip().lower()
+    if not email:
+        return False
+    registro = buscar_testador(email)
+    return bool(registro) and _testador_vigente(registro)
+
+
+def eh_testador_por_id(user_id):
+    """True quando a conta (pelo id) e de um testador vigente."""
+    usuario = buscar_por_id(user_id)
+    if not usuario:
+        return False
+    return eh_testador(usuario.get("email", ""))
+
+
+def adicionar_testador(email, nome="", meses=2, inicio=None,
+                       valido_ate=None):
+    """Cadastra um testador beta/parceiro com acesso gratuito por
+    prazo. Devolve (registro, erro). O erro e uma mensagem em
+    portugues ou None.
+    - inicio: data 'AAAA-MM-DD' do comeco do periodo. Padrao
+      16/02/2027 (inicio do periodo letivo). A data do cadastro
+      NAO e o inicio: o periodo so comeca na data de inicio.
+    - meses: 1, 2 ou 3 (padrao 2). O fim e inicio + meses (ex.:
+      16/02/2027 + 2 meses = 16/04/2027).
+    - valido_ate: data 'AAAA-MM-DD' do fim, digitada no painel.
+      Quando informada, ela vale (e os meses sao ignorados).
+    A pessoa precisa ja ter conta no site (cadastro normal): o
+    e-mail da lista tem de ser o mesmo e-mail da conta dela."""
+    email = (email or "").strip().lower()
+    if "@" not in email or "." not in email.split("@")[-1]:
+        return None, "Informe um e-mail valido."
+    if buscar_testador(email):
+        return None, "Esse e-mail ja esta na lista de testadores."
+    if inicio:
+        try:
+            inicio_data = _date.fromisoformat(str(inicio).strip())
+        except ValueError:
+            return None, "Data de inicio invalida (use AAAA-MM-DD)."
+    else:
+        inicio_data = INICIO_PADRAO_TESTADOR
+    if valido_ate:
+        try:
+            fim = _date.fromisoformat(str(valido_ate).strip())
+        except ValueError:
+            return None, "Data de validade invalida (use AAAA-MM-DD)."
+        meses_guardado = None
+    else:
+        try:
+            meses = int(meses)
+        except (TypeError, ValueError):
+            return None, "Escolha 1, 2 ou 3 meses de acesso gratuito."
+        if meses < 1 or meses > 12:
+            return None, "Escolha de 1 a 12 meses de acesso gratuito."
+        fim = _somar_meses(inicio_data, meses)
+        meses_guardado = meses
+    if fim < inicio_data:
+        return None, ("A data de fim nao pode ser antes da data de "
+                      "inicio.")
+    registro = {
+        "email": email,
+        "nome": (nome or "").strip(),
+        "criado_em": _hoje_escola().isoformat(),
+        "inicio": inicio_data.isoformat(),
+        "valido_ate": fim.isoformat(),
+        "meses": meses_guardado,
+    }
+    testadores = _carregar_json(ARQ_TESTADORES, [])
+    testadores.append(registro)
+    _salvar_testadores(testadores)
+    hoje = _hoje_escola()
+    return dict(registro,
+                vigente=_testador_vigente(registro, hoje),
+                status=_status_testador(registro, hoje)), None
+
+
+def editar_testador(email, inicio=None, valido_ate=None, meses=None):
+    """Muda as datas de um testador que ja esta na lista (o painel
+    usa para corrigir o inicio/fim). Devolve (registro, erro).
+    - inicio: nova data de inicio (AAAA-MM-DD) ou None (mantem).
+    - valido_ate: nova data de fim (AAAA-MM-DD) ou None.
+    - meses: novo prazo em meses; quando informado (e sem
+      valido_ate), o fim e recalculado como inicio + meses.
+    O fim nunca pode ficar antes do inicio."""
+    registro = buscar_testador(email)
+    if not registro:
+        return None, "Esse e-mail nao esta na lista de testadores."
+    inicio_data = _inicio_testador(registro)
+    fim = _fim_testador(registro)
+    if inicio:
+        try:
+            inicio_data = _date.fromisoformat(str(inicio).strip())
+        except ValueError:
+            return None, "Data de inicio invalida (use AAAA-MM-DD)."
+    if valido_ate:
+        try:
+            fim = _date.fromisoformat(str(valido_ate).strip())
+        except ValueError:
+            return None, "Data de validade invalida (use AAAA-MM-DD)."
+    elif meses is not None:
+        try:
+            meses = int(meses)
+        except (TypeError, ValueError):
+            return None, "Escolha 1, 2 ou 3 meses de acesso gratuito."
+        if meses < 1 or meses > 12:
+            return None, "Escolha de 1 a 12 meses de acesso gratuito."
+        fim = _somar_meses(inicio_data, meses)
+    if fim < inicio_data:
+        return None, ("A data de fim nao pode ser antes da data de "
+                      "inicio.")
+    testadores = _carregar_json(ARQ_TESTADORES, [])
+    atualizado = None
+    for t in testadores:
+        if t.get("email", "").lower() == (email or "").strip().lower():
+            t["inicio"] = inicio_data.isoformat()
+            t["valido_ate"] = fim.isoformat()
+            if meses is not None and not valido_ate:
+                t["meses"] = meses
+            atualizado = t
+    _salvar_testadores(testadores)
+    hoje = _hoje_escola()
+    return dict(atualizado,
+                vigente=_testador_vigente(atualizado, hoje),
+                status=_status_testador(atualizado, hoje)), None
+
+
+def remover_testador(email):
+    """Tira um e-mail da lista de testadores. Devolve True quando
+    removeu alguem, False quando o e-mail nao estava na lista."""
+    email = (email or "").strip().lower()
+    testadores = _carregar_json(ARQ_TESTADORES, [])
+    nova = [t for t in testadores
+            if t.get("email", "").lower() != email]
+    if len(nova) == len(testadores):
+        return False
+    _salvar_testadores(nova)
     return True
 
 # ------------------------------------------------------------------ escolas
