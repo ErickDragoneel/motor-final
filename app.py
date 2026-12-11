@@ -869,17 +869,130 @@ def download_prova(request: Request, token: str = ""):
 
 
 # ------------------------------------------------------- geracao (lotes de 10)
+
+# --- NIVEL DE DIFICULDADE (correcao v4, 11/12/2026, relato do Brian/Bita) ---
+# O QUE ESTAVA ERRADO: o parametro `nivel` NAO era dificuldade - era a
+# TURMA (1o ano, 2o ano, 3o ano...). Nao existia nenhuma escolha de
+# dificuldade, e o prompt sempre misturava 3 faceis / 4 medias / 3
+# dificeis, com TEXTO BASE de apenas 100-130 palavras. Na pratica a IA
+# entregava questoes curtas, faceis, com a resposta copiada do texto.
+# MEDICAO NO BANCO REAL (banco_enem.json, 2.538 questoes 2009-2023):
+# enunciado+pergunta tem media 105 palavras / 684 caracteres, mediana
+# 100 palavras / 645 caracteres; Linguagens: media 149 palavras /
+# 938 caracteres (p90: 190 palavras / 1.195 caracteres); 441 questoes
+# tem mais de 1.000 caracteres. Ou seja, o ENEM real e LONGO e pede
+# interpretacao - e o prompt antigo pedia metade disso, no maximo.
+# CORRECAO: `dificuldade` passa a ser um parametro real (Facil / Media /
+# Dificil / Mista), escolhido pelo professor na tela, e o modo ENEM
+# passa a ter regra propria de texto longo. Sem criar v5.
+def _normalizar_dificuldade(valor):
+    """Normaliza a dificuldade pedida: facil/media/dificil/mista/enem."""
+    if not valor:
+        return None
+    v = str(valor).strip().lower()
+    v = v.replace("á", "a").replace("é", "e").replace("í", "i")
+    if v in ("facil", "fácil", "easy"):
+        return "facil"
+    if v in ("media", "média", "medio", "médio", "medium"):
+        return "media"
+    if v in ("dificil", "difícil", "dificil ", "hard"):
+        return "dificil"
+    if v in ("mista", "misturada", "mix"):
+        return "mista"
+    if v in ("enem",):
+        return "enem"
+    return None
+
+
+def _palavras(texto):
+    return len(str(texto or "").split())
+
+
+def _resposta_explicita_no_texto(bloco_texto):
+    """Checagem usada nos testes (nao bloqueia a geracao ao vivo):
+    True se a alternativa correta parece copiada literalmente do
+    texto base. Compara a alternativa do gabarito com o TEXTO BASE:
+    se uma frase longa (>= 8 palavras) da alternativa aparece
+    identica no texto base, a resposta estava explicita."""
+    import re as _re
+    texto = str(bloco_texto or "")
+    m_base = _re.search(r"(?im)^TEXTO BASE:\s*(.*?)(?=^PERGUNTA:)", texto,
+                        _re.S)
+    m_gab = _re.search(r"(?im)^GABARITO:\s*([A-E])", texto)
+    if not m_base or not m_gab:
+        return False
+    base = m_base.group(1).lower()
+    letra = m_gab.group(1)
+    m_alt = _re.search(r"(?im)^" + letra + r"\)\s*(.*)$", texto)
+    if not m_alt:
+        return False
+    alt = m_alt.group(1).strip().lower()
+    palavras = alt.split()
+    if len(palavras) >= 8 and alt in base:
+        return True
+    # frase longa da alternativa dentro do texto base
+    for i in range(len(palavras) - 7):
+        frase = " ".join(palavras[i:i + 8])
+        if frase and frase in base:
+            return True
+    return False
+
+
 def _montar_prompt(materia, nivel, tema, inicio, fim, adaptada, seed,
                    subtipos_exigidos=None, subtipos_usados=None,
                    subtipos_lista=None, perfil_banca=None,
-                   total_questoes=None):
+                   total_questoes=None, dificuldade=None):
     quantidade = fim - inicio + 1
     # total_questoes e o tamanho da prova inteira (ex.: 45 numa area
     # do ENEM). Sem ele, usa-se o tamanho deste lote.
+    # Dificuldade efetiva: o que o professor escolheu, ou ENEM quando
+    # a materia/nivel e ENEM. Sem escolha, mantem a mistura antiga.
+    modo_dif = _normalizar_dificuldade(dificuldade)
+    if not modo_dif and str(nivel).strip().upper() == "ENEM":
+        modo_dif = "enem"
     if adaptada:
         instrucao = (
             "MODO PROVA ADAPTADA / LEVE: TEXTO CURTO de 3-4 linhas, "
             "40-60 palavras, frases curtas e simples."
+        )
+    elif modo_dif == "enem":
+        # ENEM real (medido no banco 2009-2023): media 105 palavras,
+        # Linguagens 149 palavras, p90 190 palavras. O prompt antigo
+        # pedia 100-130 palavras e a IA entregava menos ainda.
+        instrucao = (
+            "MODO ENEM - TEXTO LONGO OBRIGATORIO: cada questao tem um "
+            "TEXTO BASE de 150 a 250 palavras (Linguagens e Humanas: "
+            "180 a 280 palavras; Matematica e Natureza: 120 a 200 "
+            "palavras, com dados/tabela quando o tema pedir). O texto "
+            "deve ser um trecho contextualizado - artigo, cronica, "
+            "documento historico, texto cientifico ou literario, com "
+            "autor e fonte indicados no fim - e a pergunta deve exigir "
+            "interpretacao, inferencia ou analise desse texto. NUNCA "
+            "questao curta de 2-3 linhas nem pergunta que se responde "
+            "sem ler o texto. Pelo menos 1 em cada 3 questoes usa DOIS "
+            "textos (TEXTO I e TEXTO II) para comparar."
+        )
+    elif modo_dif == "facil":
+        instrucao = (
+            "MODO FACIL: TEXTO BASE CURTO de 40 a 70 palavras, pergunta "
+            "direta sobre o conceito central, alternativas curtas. "
+            "Nivel de 2o ano do Ensino Medio no maximo: pratico, "
+            "objetivo, sem interpretacao complexa."
+        )
+    elif modo_dif == "media":
+        instrucao = (
+            "MODO MEDIO: TEXTO BASE de 90 a 140 palavras, pergunta de "
+            "interpretacao moderada: o aluno precisa entender o texto "
+            "e aplicar o conceito, nao so localizar uma palavra."
+        )
+    elif modo_dif == "dificil":
+        instrucao = (
+            "MODO DIFICIL: TEXTO BASE LONGO E DENSO de 180 a 280 "
+            "palavras, nivel Machado de Assis / ENEM dificil: texto "
+            "literario classico, artigo denso ou documento complexo, "
+            "com linguagem elaborada, ironia, subentendido ou dados "
+            "para analisar. A pergunta exige analise, inferencia e "
+            "comparacao - nunca localizacao de informacao."
         )
     else:
         instrucao = (
@@ -1007,12 +1120,54 @@ def _montar_prompt(materia, nivel, tema, inicio, fim, adaptada, seed,
     # Antes as provas do professor saiam todas no mesmo estilo e na
     # mesma dificuldade (faceis demais, resposta copiada do texto).
     # Agora cada prova MISTURA os niveis e os tipos de questao.
+    # REGRA ANTI-RESPOSTA-EXPLICITA (vale para todos os modos, menos
+    # adaptada): era o defeito relatado pelo Brian - a resposta estava
+    # dentro da propria questao. A correta nunca pode ser frase copiada
+    # do texto base, nem a unica alternativa que repete a palavra-chave
+    # do enunciado.
+    regra_anti_resposta = (
+        "REGRA ANTI-RESPOSTA-EXPLICITA - OBRIGATORIA: a alternativa "
+        "correta NUNCA pode ser uma frase copiada do texto base, nem "
+        "a unica alternativa que repete as palavras do enunciado. "
+        "Quem ler SO a pergunta, sem o texto base, NAO pode acertar. "
+        "Quem ler o texto correndo tambem nao: a resposta exige "
+        "interpretar, inferir, relacionar duas ideias ou aplicar o "
+        "conceito a um caso novo. Os distratores devem ser plausiveis: "
+        "use ideias do proprio texto, mas invertendo, generalizando "
+        "demais ou trocando a causa pelo efeito - nunca absurdos "
+        "obvios que se eliminam sem pensar."
+    )
     if adaptada:
         regra_dificuldade = (
             "DIFICULDADE ADAPTADA: perguntas simples e diretas, com "
             "frases curtas, mas a resposta nao pode ser uma copia "
             "literal do texto base - o aluno precisa entender, nao "
             "so copiar. Varie o formato mesmo na prova adaptada."
+        )
+    elif modo_dif == "enem":
+        regra_dificuldade = (
+            "DIFICULDADE ENEM - OBRIGATORIA: TODAS as questoes deste "
+            "lote sao de nivel ENEM de verdade: em cada lote de 10, "
+            "cerca de 7 DIFICEIS e 3 MEDIAS, NENHUMA FACIL. Escreva "
+            "em cada questao, logo apos a linha SUBTIPO:, uma linha "
+            "exatamente assim: DIFICULDADE: Media ou DIFICULDADE: "
+            "Dificil. A pergunta e sempre de interpretacao, inferencia "
+            "ou analise: 'o texto sugere', 'depreende-se', 'a funcao "
+            "do trecho e', 'a relacao entre os textos e' - nunca "
+            "'segundo o texto, qual e...'. " + regra_anti_resposta
+        )
+    elif modo_dif in ("facil", "media", "dificil"):
+        rotulo = {"facil": "Facil", "media": "Media",
+                  "dificil": "Dificil"}[modo_dif]
+        plural = {"facil": "FACEIS", "media": "MEDIAS",
+                  "dificil": "DIFICEIS"}[modo_dif]
+        regra_dificuldade = (
+            f"DIFICULDADE ESCOLHIDA PELO PROFESSOR - OBRIGATORIA: "
+            f"TODAS as questoes deste lote sao {plural}, sem "
+            f"misturar outros niveis. Escreva em cada questao, logo "
+            f"apos a linha SUBTIPO:, uma linha exatamente assim: "
+            f"DIFICULDADE: {rotulo}. "
+            + regra_anti_resposta
         )
     else:
         regra_dificuldade = (
@@ -1030,11 +1185,8 @@ def _montar_prompt(materia, nivel, tema, inicio, fim, adaptada, seed,
             "calculo ou raciocinio, e questao conceitual direta. "
             "NUNCA faca todas as questoes do mesmo tipo nem no mesmo "
             "estilo. As questoes devem exigir INTERPRETACAO, APLICACAO "
-            "e ANALISE, nao so localizar informacao no texto. A "
-            "resposta correta NAO pode estar escrita de forma literal "
-            "no texto base: o aluno tem de pensar, relacionar ideias, "
-            "calcular ou aplicar o conceito. Distratores (alternativas "
-            "erradas) devem ser plausiveis, nao absurdos obvios. "
+            "e ANALISE, nao so localizar informacao no texto. "
+            + regra_anti_resposta + " "
             "VARIE O FORMATO das questoes neste lote: misture texto "
             "base interpretativo, tabela, grafico descrito em texto, "
             "situacao-problema do dia a dia e questao conceitual. "
@@ -1060,6 +1212,7 @@ de provas, com portugues do Brasil e acentuacao perfeita.
 
 Crie EXATAMENTE {quantidade} questoes INEDITAS, numeradas de {inicio} a {fim}.
 TURMA: {nivel} - MATERIA: {materia} - SEED: {seed}
+DIFICULDADE PEDIDA: {modo_dif or "mista (3 faceis / 4 medias / 3 dificeis)"}
 {regra_tema}
 {regra_cobertura}
 {regra_dificuldade}
@@ -1347,7 +1500,7 @@ def _avaliar_cobertura(blocos, quantidade, tema):
 def _gerar_lote(client, materia, nivel, tema, inicio, fim, adaptada,
                 subtipos_exigidos=None, subtipos_usados=None,
                 subtipos_lista=None, perfil_banca=None,
-                total_questoes=None):
+                total_questoes=None, dificuldade=None):
     seed = random.randint(1000, 999999)
     prompt = _montar_prompt(
         materia, nivel, tema, inicio, fim, adaptada, seed,
@@ -1356,12 +1509,20 @@ def _gerar_lote(client, materia, nivel, tema, inicio, fim, adaptada,
         subtipos_lista=subtipos_lista,
         perfil_banca=perfil_banca,
         total_questoes=total_questoes,
+        dificuldade=dificuldade,
     )
+    # Textos longos (ENEM/Dificil: 150-280 palavras/questao) nao cabem
+    # no limite antigo de 4000 tokens por lote de 10 - a IA cortava
+    # as ultimas questoes ou encurtava o texto. Limite maior por modo.
+    _modo = _normalizar_dificuldade(dificuldade)
+    if not _modo and str(nivel).strip().upper() == "ENEM":
+        _modo = "enem"
+    _max_tokens = 12000 if _modo in ("enem", "dificil") else 8000
     r = client.chat.completions.create(
         model="gpt-4o-mini",
         messages=[{"role": "user", "content": prompt}],
         temperature=0.7,
-        max_tokens=4000,
+        max_tokens=_max_tokens,
     )
     texto = r.choices[0].message.content or ""
     validos = []
@@ -1386,7 +1547,7 @@ _ULTIMA_GERACAO_RELAXADA = False
 
 def _gerar_blocos(client, materia, nivel, tema, quantidade, adaptada,
                   subtipos_lista=None, on_progress=None, perfil_banca=None,
-                  tentativa=1):
+                  tentativa=1, dificuldade=None):
     """Gera os blocos de questoes em lotes de 10 e valida tudo.
 
     Devolve (blocos, contagem_gabarito, subtipos_unicos). Nunca devolve
@@ -1416,6 +1577,7 @@ def _gerar_blocos(client, materia, nivel, tema, quantidade, adaptada,
             subtipos_lista=subtipos_lista,
             perfil_banca=perfil_banca,
             total_questoes=quantidade,
+            dificuldade=dificuldade,
         )
         if not lote:
             lote = _gerar_lote(
@@ -1424,6 +1586,7 @@ def _gerar_blocos(client, materia, nivel, tema, quantidade, adaptada,
                 subtipos_lista=subtipos_lista,
                 perfil_banca=perfil_banca,
                 total_questoes=quantidade,
+                dificuldade=dificuldade,
             )
         coletados.extend(lote)
         for item in lote:
@@ -1448,6 +1611,7 @@ def _gerar_blocos(client, materia, nivel, tema, quantidade, adaptada,
             subtipos_lista=subtipos_lista,
             perfil_banca=perfil_banca,
             total_questoes=quantidade,
+            dificuldade=dificuldade,
         )
         coletados.extend(lote)
         for item in lote:
@@ -1633,7 +1797,8 @@ def _gerar_blocos(client, materia, nivel, tema, quantidade, adaptada,
 
 def _gerar_blocos_com_retentativas(client, materia, nivel, tema,
                                    quantidade, adaptada, subtipos_lista=None,
-                                   on_progress=None, perfil_banca=None):
+                                   on_progress=None, perfil_banca=None,
+                                   dificuldade=None):
     """Tenta gerar a prova ate 3 vezes, SOZINHO, sem o usuario clicar
     de novo. Correcao de 09/12/2026 (v4, sem criar v5).
 
@@ -1666,6 +1831,7 @@ def _gerar_blocos_com_retentativas(client, materia, nivel, tema,
                 client, materia, nivel, tema, quantidade, adaptada,
                 subtipos_lista=subtipos_lista, on_progress=on_progress,
                 perfil_banca=perfil_banca, tentativa=tentativa,
+                dificuldade=dificuldade,
             )
             return blocos, contagem, subtipos, {
                 "tentativas": tentativa,
@@ -1733,7 +1899,7 @@ def _formatar_blocos(blocos, inicio_numero=1):
 
 def _gerar_prova_completa(materia, nivel, tema, quantidade, adaptada,
                           subtipos_lista=None, perfil_banca=None,
-                          on_progress=None):
+                          on_progress=None, dificuldade=None):
     """Gera em lotes de 10, valida quantidade, cobertura e gabarito.
 
     Nunca devolve prova parcial nem repetitiva em silencio: se faltar
@@ -1748,7 +1914,7 @@ def _gerar_prova_completa(materia, nivel, tema, quantidade, adaptada,
         _gerar_blocos_com_retentativas(
             client, materia, nivel, tema, quantidade, adaptada,
             subtipos_lista=subtipos_lista, perfil_banca=perfil_banca,
-            on_progress=on_progress,
+            on_progress=on_progress, dificuldade=dificuldade,
         )
     prova_aluno, gabarito_texto = _formatar_blocos(coletados, 1)
     resumo_dif = _resumo_dificuldade(coletados)
@@ -1899,6 +2065,7 @@ def _gerar_enem_completo(modo, on_progress=None):
                     False,
                     subtipos_lista=area["subtipos"],
                     on_progress=progresso_area,
+                    dificuldade="enem",
                 )
         except Exception as e:
             raise RuntimeError(
@@ -2009,10 +2176,11 @@ def _responder_enem(modo):
 
 def _responder_geracao(materia, nivel, tema, quantidade, adaptada,
                        perfil_banca=None, origem="professor",
-                       on_progress=None):
+                       on_progress=None, dificuldade=None):
     prova_final, gabarito, contagem, subtipos = _gerar_prova_completa(
         materia, nivel, tema, quantidade, adaptada,
         perfil_banca=perfil_banca, on_progress=on_progress,
+        dificuldade=dificuldade,
     )
     with open(BASE_DIR / "prova_final.txt", "w", encoding="utf-8") as f:
         f.write(prova_final)
@@ -2046,6 +2214,7 @@ def gerar_prova(
     tema: str = "",
     quantidade: int = 5,
     adaptada: str = "nao",
+    dificuldade: str = "",
     token: str = "",
 ):
     _usuario, erro = _verificar_acesso_pago(request, token)
@@ -2057,7 +2226,8 @@ def gerar_prova(
         if quantidade > MAX_QUESTOES:
             quantidade = MAX_QUESTOES
         eh_adaptada = adaptada.lower() in ["sim", "s", "true", "1", "leve"]
-        return _responder_geracao(materia, nivel, tema, quantidade, eh_adaptada)
+        return _responder_geracao(materia, nivel, tema, quantidade, eh_adaptada,
+                                  dificuldade=dificuldade)
     except Exception as e:
         return {"erro": str(e), "prova": ""}
 
@@ -2156,6 +2326,7 @@ def gerar_prova_stream(
     tema: str = "",
     quantidade: int = 5,
     adaptada: str = "nao",
+    dificuldade: str = "",
     token: str = "",
 ):
     """Prova do Professor (texto) com barra de progresso (SSE)."""
@@ -2170,7 +2341,7 @@ def gerar_prova_stream(
     return _stream_com_progresso(
         lambda progresso: _responder_geracao(
             materia, nivel, tema, quantidade, eh_adaptada,
-            on_progress=progresso))
+            on_progress=progresso, dificuldade=dificuldade))
 
 
 @app.get("/gerar_prova_interativa_stream")
@@ -2181,6 +2352,7 @@ def gerar_prova_interativa_stream(
     tema: str = "",
     quantidade: int = 10,
     adaptada: str = "nao",
+    dificuldade: str = "",
     token: str = "",
 ):
     """Simulado do Aluno para responder no site, com barra de
@@ -2199,7 +2371,7 @@ def gerar_prova_interativa_stream(
         blocos, _contagem, _subtipos, _info = \
             _gerar_blocos_com_retentativas(
                 client, materia, nivel, tema, quantidade, eh_adaptada,
-                on_progress=progresso)
+                on_progress=progresso, dificuldade=dificuldade)
         questoes = _estruturar_blocos(blocos, 1)
         prova_id = _guardar_prova(
             f"Simulado - {materia} ({nivel})", blocos, questoes=questoes)
@@ -3293,6 +3465,7 @@ def gerar_prova_interativa(
     tema: str = "",
     quantidade: int = 10,
     adaptada: str = "nao",
+    dificuldade: str = "",
     token: str = "",
 ):
     """Simulado do Aluno (e base do Concurso): devolve as questoes
@@ -3309,7 +3482,8 @@ def gerar_prova_interativa(
         client = _get_client()
         blocos, _contagem, _subtipos, _info = \
             _gerar_blocos_com_retentativas(
-                client, materia, nivel, tema, quantidade, eh_adaptada)
+                client, materia, nivel, tema, quantidade, eh_adaptada,
+                dificuldade=dificuldade)
         questoes = _estruturar_blocos(blocos, 1)
         prova_id = _guardar_prova(
             f"Simulado - {materia} ({nivel})", blocos, questoes=questoes)

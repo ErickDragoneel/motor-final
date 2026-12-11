@@ -1,3 +1,21 @@
+# Nível das questões: ENEM mais difícil, resposta fora do texto — 11/12/2026 (v4, SEM criar v5)
+
+O Brian (Bita), testador, avisou o Erick: as provas do ENEM geradas estavam muito fáceis, nível 2º ano do Ensino Médio, questões pequenas e com a resposta dentro da própria questão. Ele tem razão — e a medição confirmou.
+
+**O que estava errado (medido no banco real, `banco_enem.json`, 2.538 questões 2009–2023):**
+- Enunciado+pergunta do ENEM real: média **105 palavras / 684 caracteres**, mediana 100 palavras / 645 caracteres; **Linguagens: média 149 palavras / 938 caracteres** (p90: 190 palavras / 1.195 caracteres); 441 questões têm mais de 1.000 caracteres. O ENEM real é LONGO e pede interpretação.
+- O prompt antigo pedia TEXTO BASE de **100–130 palavras** — e a IA entregava menos ainda.
+- Pior: o parâmetro `nivel` **não era dificuldade, era a TURMA** (1º ano, 2º ano, 3º ano...). Não existia nenhuma escolha de dificuldade: o prompt sempre misturava 3 fáceis / 4 médias / 3 difíceis, então mesmo pedindo "difícil" a prova vinha com questões fáceis. E o limite de saída era de 4.000 tokens por lote de 10 — 10 textos longos nem cabiam, a IA cortava as últimas questões ou encurtava o texto.
+
+**O que mudou (só `app.py`, `professor.html` e teste novo):**
+1. **ENEM com regra própria de texto longo:** cada questão tem TEXTO BASE de **150 a 250 palavras** (Linguagens e Humanas: 180 a 280; Matemática e Natureza: 120 a 200, com dados/tabela quando o tema pedir), com autor e fonte no fim, e pelo menos 1 em cada 3 questões usa DOIS textos (TEXTO I e TEXTO II) para comparar. Em cada lote de 10: **7 difíceis e 3 médias, NENHUMA fácil.**
+2. **Professor escolhe a dificuldade na tela** (campo novo "📶 Dificuldade da prova" em `professor.html`, passado como `&dificuldade=` nas rotas `/gerar_prova` e `/gerar_prova_stream`): **Fácil** = texto curto de 40–70 palavras, pergunta direta, nível 2º ano no máximo; **Média** = 90–140 palavras, interpretação moderada; **Difícil** = 180–280 palavras, texto denso e complexo, nível Machado de Assis / ENEM difícil, exigindo análise e inferência. **Mista** (padrão) mantém a mistura antiga 3/4/3. Quando o professor escolhe um nível, TODAS as questões do lote são daquele nível — sem misturar.
+3. **Regra anti-resposta-explícita (vale para ENEM, Difícil, Média e Mista):** a correta NUNCA pode ser frase copiada do texto base, nem a única alternativa que repete as palavras do enunciado. Quem ler SÓ a pergunta, sem o texto, NÃO pode acertar. Os distratores usam ideias do próprio texto, mas invertendo, generalizando demais ou trocando causa por efeito — nunca absurdos óbvios. Função nova `_resposta_explicita_no_texto()` detecta quando uma frase longa (8+ palavras) da alternativa correta aparece idêntica no texto base (usada nos testes).
+4. **Limite de saída maior:** 12.000 tokens por lote no ENEM/Difícil e 8.000 nos demais (antes: 4.000 para todos). Custo por lote sobe, mas era o que cortava os textos longos.
+5. **Regras mantidas:** gabarito A–E equilibrado, no máximo 2 seguidas com a mesma letra, subtipos variados, recuperação automática até 3 tentativas, ENEM 90/dia e 180/2 dias. Nada de v5.
+
+**Testes** (`teste_nivel_v4.py`, 5 verificações, IA simulada, sem chave real): prompt ENEM com 150–250 palavras, 7 difíceis/3 médias, nenhuma fácil e anti-resposta; prompts Fácil/Média/Difícil/Mista com tamanhos e rótulos certos; ENEM simulado de 10 questões com mediana do texto base de **184 palavras**, gabarito 2 de cada letra, sem resposta explícita; Professor Difícil com mediana de 184 palavras e Fácil com mediana de 44 palavras; checagem que detecta a resposta copiada e libera a que exige interpretação. Regressão: retentativas, testadores, bancas, barra de progresso e opções do Aluno passaram; `teste_codigos_escola.py` falha no login do admin **do mesmo jeito no código original de antes desta mudança** (depende de senha/ambiente, falha pré-existente, não causada por esta correção). **Falta testar ao vivo com a chave real:** gerar um ENEM 1º dia e uma prova de Professor no Difícil e conferir o tamanho dos textos e se a resposta exige interpretação — a IA simulada obedece ao prompt, a real precisa ser conferida antes da reunião de 15/12.
+
 # Testadores Beta / Parceiros — 10/12/2026 (v4, SEM criar v5)
 
 O Erick olhou o site, gostou, já colocou a mãe na Família — e perguntou onde colocar os professores da escola estadual da mãe dele, que ajudaram no beta e ganharam 2 meses grátis. Resposta: **não na Família**. A Família é só família (mãe, irmão...) e **não tem prazo**. Os professores vão para uma lista nova, separada: **Testadores Beta / Parceiros**, com período configurável.
@@ -400,7 +418,7 @@ Decisão do Erick, conversando com o B-Tester:
 - ENEM 1º ou 2º dia (90 questões, 9 lotes): **5 a 10 minutos**,
   com progresso na tela. ENEM completo (180 questões, 18 lotes):
   **10 a 20 minutos**. Não feche a página durante a geração.
-- Cada lote usa até 4.000 tokens de saída (gpt-4o-mini): uma prova
+- Desde 11/12/2026: cada lote usa até 12.000 tokens de saída no ENEM/Difícil e 8.000 nos demais (gpt-4o-mini) — antes eram 4.000 para todos, o que cortava os textos longos. Uma prova
   de 90 custa até 9 vezes uma prova de 10; a de 180, até 18 vezes.
   Teste primeiro um simulado pequeno e um dia do ENEM, antes do
   completo.

@@ -102,6 +102,17 @@ option{padding:6px}
 </div>
 
 <div>
+<label>📶 Dificuldade da prova</label>
+<select id="dificuldade">
+<option value="mista" selected>Mista (3 fáceis / 4 médias / 3 difíceis)</option>
+<option value="facil">Fácil — questões curtas e práticas</option>
+<option value="media">Média — interpretação moderada</option>
+<option value="dificil">Difícil — textos longos, nível ENEM difícil</option>
+</select>
+<p class="info">No Difícil, os textos são longos e complexos, no nível do ENEM. No Fácil, questões curtas e diretas.</p>
+</div>
+
+<div>
 <label>🔢 Quantidade de Questões</label>
 <input type="number" id="quantidade" value="5" min="1" max="60">
 <p class="info">Professor, Aluno e Concurso: até 60 questões.</p>
@@ -223,6 +234,7 @@ async function gerar(){
   const tema = document.getElementById('tema').value;
   const quantidade = document.getElementById('quantidade').value;
   const adaptada = document.getElementById('adaptada').checked ? 'sim' : 'nao';
+  const dificuldade = document.getElementById('dificuldade').value;
   const total = parseInt(quantidade, 10) || 5;
 
   btn.disabled = true;
@@ -243,7 +255,7 @@ async function gerar(){
   }
 
   try{
-    const url = `/gerar_prova_stream?materia=${encodeURIComponent(materia)}&nivel=${encodeURIComponent(nivel)}&tema=${encodeURIComponent(tema)}&quantidade=${quantidade}&adaptada=${adaptada}`;
+    const url = `/gerar_prova_stream?materia=${encodeURIComponent(materia)}&nivel=${encodeURIComponent(nivel)}&tema=${encodeURIComponent(tema)}&quantidade=${quantidade}&adaptada=${adaptada}&dificuldade=${encodeURIComponent(dificuldade)}`;
     const data = await bpLerStream(bpUrl(url), function(d){ bpProgMostrar(d.feitas || 0, d.total || total, d.mensagem || 'Gerando...'); });
     bpProgParar();
     mostrarProva(data);
@@ -253,7 +265,7 @@ async function gerar(){
       // Sem stream (navegador ou rede): gera no modo normal, sem barra.
       resDiv.innerHTML = '⏳ Gerando no modo normal (sem barra de progresso)... Não feche a página.';
       try{
-        const url2 = `/gerar_prova?materia=${encodeURIComponent(materia)}&nivel=${encodeURIComponent(nivel)}&tema=${encodeURIComponent(tema)}&quantidade=${quantidade}&adaptada=${adaptada}`;
+        const url2 = `/gerar_prova?materia=${encodeURIComponent(materia)}&nivel=${encodeURIComponent(nivel)}&tema=${encodeURIComponent(tema)}&quantidade=${quantidade}&adaptada=${adaptada}&dificuldade=${encodeURIComponent(dificuldade)}`;
         const r = await fetch(bpUrl(url2));
         const data = await r.json();
         mostrarProva(data);
